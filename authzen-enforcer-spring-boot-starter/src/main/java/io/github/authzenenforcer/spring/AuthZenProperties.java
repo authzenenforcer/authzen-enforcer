@@ -647,6 +647,13 @@ public class AuthZenProperties {
         private String collectionType = ResourceInferrer.Builder.DEFAULT_COLLECTION_TYPE;
 
         /**
+         * How long a request waits for the ResourcePropertyLoader bean, if there is one; then the
+         * request fails.
+         */
+        private Duration loadTimeout =
+                io.github.authzenenforcer.core.enforce.Enforcer.Builder.DEFAULT_RESOURCE_PROPERTY_TIMEOUT;
+
+        /**
          * Creates the properties with their defaults.
          */
         public Resource() {
@@ -723,6 +730,24 @@ public class AuthZenProperties {
          */
         public void setTypeNames(Map<String, String> typeNames) {
             this.typeNames = typeNames;
+        }
+
+        /**
+         * Returns how long a request waits for the resource property loader.
+         *
+         * @return the timeout
+         */
+        public Duration getLoadTimeout() {
+            return loadTimeout;
+        }
+
+        /**
+         * Sets how long a request waits for the resource property loader.
+         *
+         * @param loadTimeout the timeout
+         */
+        public void setLoadTimeout(Duration loadTimeout) {
+            this.loadTimeout = loadTimeout;
         }
     }
 

@@ -122,7 +122,8 @@ public @interface CheckPermission {
      * from a value as trustworthy as the route, such as a path variable.
      *
      * <p>Values that the request does not hold, such as the classification of a stored document,
-     * cannot be read here: expressions do not reach beans.
+     * cannot be read here, since expressions do not reach beans; a
+     * {@link io.github.authzenenforcer.core.enforce.ResourcePropertyLoader} bean loads them.
      *
      * @return the entries
      */

@@ -2,6 +2,8 @@ package io.github.authzenenforcer.spring;
 
 import io.github.authzenenforcer.core.auth.AccessCredential;
 import io.github.authzenenforcer.core.auth.CredentialProvider;
+import io.github.authzenenforcer.core.enforce.LoadedProperties;
+import io.github.authzenenforcer.core.enforce.ResourcePropertyLoader;
 import io.github.authzenenforcer.core.event.EnforcementCompleted;
 import io.github.authzenenforcer.core.spi.PepListener;
 import io.github.authzenenforcer.spring.internal.PermissionHandlerAdapter;
@@ -33,6 +35,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -233,6 +236,46 @@ class ReactivePlainEnforcementTest {
 
                     client.get().uri("/things/1").exchange().expectStatus().isOk();
                     assertEquals(1, PDP.requests().size());
+                });
+    }
+
+    @Test
+    void loadsResourcePropertiesWithTheLoaderOfTheApplication() {
+        ResourcePropertyLoader loader = ResourcePropertyLoader.async((evaluation, request) -> Mono.fromSupplier(() ->
+                "2".equals(evaluation.getResource().getId())
+                        ? LoadedProperties.notFound()
+                        : LoadedProperties.of(Map.of("classification", "secret"))).toFuture());
+        runner.withUserConfiguration(Callers.class)
+                .withBean(ResourcePropertyLoader.class, () -> loader)
+                .run(context -> {
+                    WebTestClient client = WebTestClient.bindToApplicationContext(context).build();
+
+                    client.get().uri("/things/1").exchange().expectStatus().isOk();
+                    assertEquals(Map.of("type", "things", "id", "1", "properties", Map.of("classification", "secret")),
+                            PDP.lastRequest().get("resource"));
+
+                    PDP.reset();
+                    // Answered like a denial, without asking the PDP or running the handler
+                    client.get().uri("/things/2").exchange().expectStatus().isForbidden();
+                    assertTrue(PDP.requests().isEmpty());
+                    assertEquals(1, Things.calls.get());
+                });
+    }
+
+    @Test
+    void failsARequestWhoseLoaderDoesNotAnswerInTime() {
+        CompletableFuture<LoadedProperties> never = new CompletableFuture<>();
+        runner.withUserConfiguration(Callers.class)
+                .withBean(ResourcePropertyLoader.class, () -> ResourcePropertyLoader.async((evaluation, request) -> never))
+                .withPropertyValues("authzen.enforcer.resource.load-timeout=50ms", "authzen.enforcer.error-status=503",
+                        "authzen.enforcer.fail-open=true")
+                .run(context -> {
+                    WebTestClient client = WebTestClient.bindToApplicationContext(context).build();
+
+                    client.get().uri("/things/1").exchange().expectStatus().isEqualTo(503);
+                    assertTrue(never.isCancelled());
+                    assertTrue(PDP.requests().isEmpty());
+                    assertEquals(0, Things.calls.get());
                 });
     }
 

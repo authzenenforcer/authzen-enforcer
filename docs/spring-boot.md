@@ -54,6 +54,7 @@ authzen:
 | `authzen.enforcer.resource.singularize` | `false` | Turn plural route segments into singular resource types. |
 | `authzen.enforcer.resource.max-id-length` | `1024` | Longer resource ids from path variables or expressions are denied. |
 | `authzen.enforcer.resource.type-names.<segment>` | – | Resource type of a route segment, such as `analyses: analysis`. |
+| `authzen.enforcer.resource.load-timeout` | `5s` | How long a request waits for the `ResourcePropertyLoader` bean; see [Properties the request does not hold](#properties-the-request-does-not-hold). |
 | `authzen.enforcer.resource.collection-type` | `collection` | Resource type of a collection route such as `GET /documents`, whose id is the type of its resources: `{type: "collection", id: "documents"}`. Use a type that no single resource has. |
 
 A bean of the application replaces the default and the properties that configure it: an
@@ -181,7 +182,8 @@ void publish(@PathVariable String id) { ... }
   variable that selects the resource. Never take an attribute that policies grant on and the caller
   must not choose, such as an owner, a classification or a parent, from a header or a parameter.
   Expressions do not reach beans, so values that the request does not hold, such as the
-  classification of a stored document, cannot be read here.
+  classification of a stored document, come from a `ResourcePropertyLoader`; see
+  [Properties the request does not hold](#properties-the-request-does-not-hold).
 - `resourceId` and the values of `context` and `resourceProperties` (`name=expression`) are SpEL
   expressions. They may read only:
   - path variables by name (`#id`);
@@ -297,7 +299,9 @@ or a `RouteOverrides` bean.
 The PDP's reason, if its response carries one, is not sent to the client. An
 `EnforcementResultHandler` bean (Spring WebFlux: `ReactiveEnforcementResultHandler`) answers
 instead of the default, for example to log the reason. A handler that neither throws nor sends an
-error status does not let the request through: the status of the result is sent for it.
+error status does not let the request through: the status of the result is sent for it. Keep the
+outcome and the reason out of the response too: with a `ResourcePropertyLoader`, a `REFUSED`
+outcome tells a missing resource from a forbidden one.
 
 Spring Security's reactive exception handling handles only `AccessDeniedException`, and tells
 anonymous callers from authenticated ones by the principal of the request: it answers `401` if
@@ -308,6 +312,37 @@ answers with a `ResponseStatusException`, which the error handling of Spring Boo
 With Spring Security, the exceptions reach its filters only if no `@ExceptionHandler` of the
 application handles them first; an `@ExceptionHandler(Exception.class)` must rethrow
 `AccessDeniedException` and `AuthenticationException`.
+
+## Properties the request does not hold
+
+A `ResourcePropertyLoader` bean of the application adds properties that only its store holds,
+such as the classification of a document, to the resource of every request the PDP is asked
+about. It sees the evaluation request as inferred and explicitly set; a property of
+`resourceProperties` wins over a loaded one. `LoadedProperties.notFound()` answers `403` without
+asking the PDP, as a denial would, though sooner than a denial of the PDP; and a loader that fails or does not answer within
+`authzen.enforcer.resource.load-timeout` fails the request with `authzen.enforcer.error-status`,
+also when `fail-open` is set. See [Enforcement](enforcement.md#properties-the-request-does-not-hold).
+
+```java
+@Bean
+ResourcePropertyLoader resourcePropertyLoader(DocumentRepository documents) {
+    return (evaluation, request) -> {
+        Resource resource = evaluation.getResource();
+        if (!"documents".equals(resource.getType()) || "create".equals(evaluation.getAction().getName())) {
+            return LoadedProperties.none();
+        }
+        return documents.findById(resource.getId())
+                .map(document -> LoadedProperties.of(Map.of("classification", document.getClassification())))
+                .orElse(LoadedProperties.notFound());
+    };
+}
+```
+
+In Spring WebFlux, create it with `ResourcePropertyLoader.async(...)` from a reactive repository,
+such as `ResourcePropertyLoader.async((evaluation, request) -> documents.findById(...).map(...)
+.defaultIfEmpty(LoadedProperties.notFound()).toFuture())`. The starter decides on a bounded worker
+pool (`Schedulers.boundedElastic()`), so a blocking `load` holds one of its workers for as long as
+it blocks.
 
 ## The caller's claims
 
