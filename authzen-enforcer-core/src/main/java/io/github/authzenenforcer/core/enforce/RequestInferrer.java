@@ -8,6 +8,7 @@ import io.github.authzenenforcer.core.model.Resource;
 import io.github.authzenenforcer.core.model.Subject;
 
 import java.lang.System.Logger.Level;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -30,8 +31,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * the resource is a collection, and so the action, and its enclosing resources still come from the
  * route. With both a type and an id, a route that cannot be inferred from is not refused: the
  * explicit resource is used as a single resource. A path variable that is invalid, such as one
- * that is too long, is refused in any case. The context holds the members of the spec and
- * the override; nothing is added by default.
+ * that is too long, is refused in any case. The properties of the inferred resource, such as
+ * {@code parent} and {@code ancestors}, stay when an explicit type or id replaces its type or id;
+ * an explicit resource property replaces only the property with the same name. The context holds
+ * the members of the spec and the override; nothing is added by default.
  *
  * <p>A request is {@linkplain Inference.Kind#NOT_ENFORCED not enforced} if the action mapper
  * exempts its method and no action is set explicitly. An anonymous caller is
@@ -170,9 +173,27 @@ public final class RequestInferrer {
         }
     }
 
+    // Each explicit property replaces only the inferred property with the same name
+    private InferredResource resource(RequestDescription request, PermissionSpec explicit) {
+        InferredResource inferred = typeAndId(request, explicit);
+        Map<String, Object> explicitProperties = explicit.getResourceProperties();
+        if (explicitProperties.isEmpty()) {
+            return inferred;
+        }
+        Resource resource = inferred.getResource();
+        Map<String, Object> properties = new LinkedHashMap<>(resource.getProperties());
+        properties.putAll(explicitProperties);
+        Resource replaced = Resource.builder()
+                .type(resource.getType())
+                .id(resource.getId())
+                .properties(properties)
+                .build();
+        return inferred.isCollection() ? InferredResource.collection(replaced) : InferredResource.single(replaced);
+    }
+
     // An explicit type or id replaces only that part; the route still tells whether the resource is
     // a collection, which the action is inferred from, and its enclosing resources
-    private InferredResource resource(RequestDescription request, PermissionSpec explicit) {
+    private InferredResource typeAndId(RequestDescription request, PermissionSpec explicit) {
         Optional<String> type = explicit.getResourceType();
         Optional<String> id = explicit.getResourceId();
         boolean actionGiven = explicit.getAction().isPresent();

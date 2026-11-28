@@ -49,6 +49,14 @@ public class TestApplication {
             return "cancelled " + id;
         }
 
+        @CheckPermission(action = "download", resourceType = "document", resourceId = "#id",
+                resourceProperties = {"parent={'type': 'folder', 'id': #request.parameter('folder')}",
+                        "owner=#claims['sub']", "auth=#request.header('authorization')"})
+        @GetMapping("/documents/{id}/download")
+        public String download(@PathVariable String id) {
+            return "downloaded " + id;
+        }
+
         @CheckPermission(resourceType = "belge")
         @GetMapping("/papers")
         public String papers() {
@@ -95,7 +103,8 @@ public class TestApplication {
     /** Reports, enforced by a class annotation. */
     @RestController
     @RequestMapping("/reports")
-    @CheckPermission(resourceType = "report", context = "level='type'")
+    @CheckPermission(resourceType = "report", context = "level='type'",
+            resourceProperties = {"source='type'", "kind='report'"})
     public static class Reports {
 
         @GetMapping("/{id}")
@@ -103,7 +112,7 @@ public class TestApplication {
             return "report " + id;
         }
 
-        @CheckPermission(action = "export", context = "level='method'")
+        @CheckPermission(action = "export", context = "level='method'", resourceProperties = "source='method'")
         @PostMapping("/{id}/export")
         public String export(@PathVariable String id) {
             return "exported " + id;

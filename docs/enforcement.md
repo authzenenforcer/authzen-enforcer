@@ -161,6 +161,16 @@ from, such as `/{tenant}/documents`. An invalid path variable is refused in any 
 explicit values use it or not. Each inference step is also a replaceable component:
 `ActionMapper`, `ResourceInferrer` and `SubjectResolver`.
 
+Explicit resource properties (`PermissionSpec.builder().resourceProperty(name, value)`) go into
+`resource.properties`. Each one replaces only the inferred property with the same name, so the
+`parent` and `ancestors` of a nested route stay unless they are named. They also stay when an
+explicit type or id replaces the inferred one. That is right where the route's enclosing resource
+encloses the resource asked about, as on `GET /tenants/{t}/documents/{id}` with type `document`.
+It is not on `GET /documents/{id}/download` with type `document` and id `<id>`: the route's parent
+is `{type: "documents", id: <id>}`, the document itself. Name `parent` explicitly on such
+endpoints, with a value as trustworthy as the route, such as a path variable or a literal; a
+parameter would let the caller choose the parent. An inferred property cannot be removed.
+
 ## Action
 
 | Method | Single resource | Collection |
@@ -280,4 +290,6 @@ a `RoleMapping` with `authzen.enforcer.subject.authorities`; see
 
 Nothing is added to the context by default, so neither personal data such as the client IP nor
 members that could collide with resource properties are sent unasked. The context holds the members
-of the `PermissionSpec` and the route override.
+of the `PermissionSpec` and the route override. Values that describe the resource belong in its
+properties instead, where PDPs that do not look up resource attributes, such as Cerbos, evaluate
+them.

@@ -117,7 +117,7 @@ public final class HandlerPermissions {
         }
         if (enforceAll && !typeSkipped) {
             return new HandlerPermission(name, HandlerPermission.Source.ENFORCE_ALL, PermissionSpec.none(), null,
-                    Map.of(), this::excluded, maxIdLength, bindsData);
+                    Map.of(), Map.of(), this::excluded, maxIdLength, bindsData);
         }
         return none(name);
     }
@@ -137,7 +137,7 @@ public final class HandlerPermissions {
 
     private static HandlerPermission none(String name) {
         return new HandlerPermission(name, HandlerPermission.Source.NONE, PermissionSpec.none(), null, Map.of(),
-                route -> true, 0, Set.of());
+                Map.of(), route -> true, 0, Set.of());
     }
 
     // The method's values win attribute by attribute, and its context entries by name
@@ -158,34 +158,39 @@ public final class HandlerPermissions {
         }
         String resourceId = attribute(onMethod.resourceId(), onType == null ? "" : onType.resourceId());
         Map<String, Expression> context = new LinkedHashMap<>();
+        Map<String, Expression> resourceProperties = new LinkedHashMap<>();
         if (onType != null) {
-            context.putAll(context(name, onType.context()));
+            context.putAll(entries(name, "context entry", "context", onType.context()));
+            resourceProperties.putAll(entries(name, "resource property", "resource property", onType.resourceProperties()));
         }
-        context.putAll(context(name, onMethod.context()));
+        context.putAll(entries(name, "context entry", "context", onMethod.context()));
+        resourceProperties.putAll(entries(name, "resource property", "resource property", onMethod.resourceProperties()));
         return new HandlerPermission(name, HandlerPermission.Source.ANNOTATION, literals.build(),
                 resourceId.isEmpty() ? null : parse(name, "resourceId", resourceId),
-                Collections.unmodifiableMap(context), route -> false, maxIdLength, bindsData);
+                Collections.unmodifiableMap(context), Collections.unmodifiableMap(resourceProperties),
+                route -> false, maxIdLength, bindsData);
     }
 
     private static String attribute(String onMethod, String onType) {
         return onMethod.isEmpty() ? onType : onMethod;
     }
 
-    private static Map<String, Expression> context(String name, String[] entries) {
-        Map<String, Expression> context = new LinkedHashMap<>();
+    // The kind names an entry in messages, the attribute names its expressions
+    private static Map<String, Expression> entries(String name, String kind, String attribute, String[] entries) {
+        Map<String, Expression> parsed = new LinkedHashMap<>();
         for (String entry : entries) {
             int separator = entry.indexOf('=');
             String key = separator < 0 ? "" : entry.substring(0, separator).trim();
             String expression = separator < 0 ? "" : entry.substring(separator + 1).trim();
             if (key.isEmpty() || expression.isEmpty()) {
-                throw new IllegalStateException("The context entry \"" + entry + "\" of " + name
+                throw new IllegalStateException("The " + kind + " \"" + entry + "\" of " + name
                         + " must have the form name=expression");
             }
-            if (context.put(key, parse(name, "context " + key, expression)) != null) {
-                throw new IllegalStateException("The context entry " + key + " of " + name + " is given twice");
+            if (parsed.put(key, parse(name, attribute + " " + key, expression)) != null) {
+                throw new IllegalStateException("The " + kind + " " + key + " of " + name + " is given twice");
             }
         }
-        return context;
+        return parsed;
     }
 
     private static Expression parse(String name, String attribute, String expression) {

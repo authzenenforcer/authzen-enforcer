@@ -148,6 +148,10 @@ Document get(@PathVariable String id) { ... }
         context = "ip=#request.remoteAddr")
 @PostMapping("/orders/{id}/cancel")
 void cancel(@PathVariable String id) { ... }
+
+@CheckPermission(action = "publish", resourceProperties = "channel=#request.parameter('channel')")
+@PostMapping("/documents/{id}/publish")
+void publish(@PathVariable String id) { ... }
 ```
 
 - `action`, `resourceType` and `subjectType` are literal values; an empty value means "not given".
@@ -162,8 +166,24 @@ void cancel(@PathVariable String id) { ... }
   which is not warned about: `GET /documents/{id}/download` with `action = "read"`,
   `resourceType = "document"` and `resourceId = "#id"` is about the document. Without the action,
   the route still infers the action of a collection, `list`, and both warnings remain.
-- `resourceId` and the values of `context` (`name=expression`) are SpEL expressions. They may read
-  only:
+- `resourceProperties` (`name=expression`) go into `resource.properties`. Each one replaces only
+  the inferred property with the same name: the `parent` and `ancestors` of a nested route stay
+  unless they are named, also when `resourceType` or `resourceId` replaces the type or id. Name
+  `parent` where the route's enclosing resource is not that of the resource asked about: on
+  `GET /documents/{id}/download` with `resourceType = "document"` and `resourceId = "#id"`, the
+  route's parent is the document itself. The replacement must be as trustworthy as the route it
+  replaces, such as a path variable or a literal. See [Enforcement](enforcement.md#explicit-values-win).
+  An object value is an inline map with quoted keys, such as `parent={'type': 'folder', 'id': #folder}`;
+  unquoted keys read like properties and fail the startup.
+  A value read from the request, from a header, a parameter or a path variable, is chosen by the
+  caller, and the PDP takes it as an attribute of the resource. Read from the request only what the
+  handler acts on as well, such as the channel that `publish` above publishes to, or the path
+  variable that selects the resource. Never take an attribute that policies grant on and the caller
+  must not choose, such as an owner, a classification or a parent, from a header or a parameter.
+  Expressions do not reach beans, so values that the request does not hold, such as the
+  classification of a stored document, cannot be read here.
+- `resourceId` and the values of `context` and `resourceProperties` (`name=expression`) are SpEL
+  expressions. They may read only:
   - path variables by name (`#id`);
   - `#request.method`, `#request.remoteAddr`, `#request.header('name')` and
     `#request.parameter('name')`, with a literal name, so that a caller cannot choose what is read.
@@ -188,7 +208,7 @@ void cancel(@PathVariable String id) { ... }
   form data and data binding prefer the body; Spring MVC joins the values for a `String` argument.
   An expression that reads a parameter of a multipart request refuses it too: a part that carries
   a file name is no parameter, yet a handler can read it by name, as with `@RequestPart`. A value that the application chooses itself, such as a custom API key header, is not
-  recognized as a credential: do not put such values into the context.
+  recognized as a credential: do not put such values into the context or the resource properties.
 - Handlers that use data binding, with a `@ModelAttribute` argument, also with `binding = false`
   since constructor binding ignores it, or an object argument that no other resolver takes, get
   their values from more sources than the PDP sees. The same goes for every handler of a
@@ -224,15 +244,15 @@ void cancel(@PathVariable String id) { ... }
   will be denied too, so limit multipart bodies with `spring.webflux.multipart.max-parts` and
   `spring.webflux.multipart.max-disk-usage-per-part`, which Spring Boot leaves unlimited.
 - On a class, the annotation applies to all its handler methods. An annotation on the method wins
-  attribute by attribute, and its context entries by name.
+  attribute by attribute, and its context entries and resource properties by name.
 - It works as a meta-annotation, for example `@CheckPermission(action = "approve")` on an
   `@Approve` annotation of the application.
 
 A request whose expression fails is denied with `403` without asking the PDP, and a warning is
 logged once. The same goes for a resource id expression that gives neither a string nor a number,
 or an id that path variables would not be accepted with either: empty, longer than
-`authzen.enforcer.resource.max-id-length`, or with a control character. Invalid expressions and
-context entries fail the startup.
+`authzen.enforcer.resource.max-id-length`, or with a control character. Invalid expressions,
+context entries and resource properties fail the startup.
 
 ### Which handlers are enforced
 

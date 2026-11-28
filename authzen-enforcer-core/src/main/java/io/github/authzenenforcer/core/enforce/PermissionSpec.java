@@ -12,7 +12,8 @@ import java.util.Optional;
  * example through an annotation. Every value is optional; what is missing is inferred.
  *
  * <p>Context members are added to the evaluation request as they are; the PDP sees them in
- * {@code context}.
+ * {@code context}. Resource properties are added to {@code resource.properties}: each one replaces
+ * only the inferred property with the same name, such as {@code parent}, and leaves the others.
  *
  * <p>Instances are immutable and thread-safe.
  */
@@ -25,6 +26,7 @@ public final class PermissionSpec {
     private final String resourceId;
     private final String subjectType;
     private final Map<String, Object> context;
+    private final Map<String, Object> resourceProperties;
 
     private PermissionSpec(Builder builder) {
         this.action = builder.action;
@@ -32,6 +34,7 @@ public final class PermissionSpec {
         this.resourceId = builder.resourceId;
         this.subjectType = builder.subjectType;
         this.context = JsonValues.copyObject(builder.context);
+        this.resourceProperties = JsonValues.copyObject(builder.resourceProperties);
     }
 
     /**
@@ -98,18 +101,28 @@ public final class PermissionSpec {
     }
 
     /**
+     * Returns the resource properties to send.
+     *
+     * @return an unmodifiable, insertion-ordered map, empty if there are none
+     */
+    public Map<String, Object> getResourceProperties() {
+        return resourceProperties;
+    }
+
+    /**
      * Returns whether the spec has no explicit values.
      *
      * @return {@code true} if everything is inferred
      */
     public boolean isEmpty() {
         return action == null && resourceType == null && resourceId == null && subjectType == null
-                && context.isEmpty();
+                && context.isEmpty() && resourceProperties.isEmpty();
     }
 
     /**
      * Returns a spec with the values of this spec, and those of {@code lower} where this spec has
-     * none. Context members of this spec replace those of {@code lower} with the same name.
+     * none. Context members and resource properties of this spec replace those of {@code lower}
+     * with the same name.
      *
      * @param lower the spec with lower precedence
      * @return the combined spec
@@ -129,6 +142,8 @@ public final class PermissionSpec {
         combined.subjectType = subjectType != null ? subjectType : lower.subjectType;
         combined.context.putAll(lower.context);
         combined.context.putAll(context);
+        combined.resourceProperties.putAll(lower.resourceProperties);
+        combined.resourceProperties.putAll(resourceProperties);
         return combined.build();
     }
 
@@ -142,16 +157,18 @@ public final class PermissionSpec {
                 && Objects.equals(resourceType, other.resourceType)
                 && Objects.equals(resourceId, other.resourceId)
                 && Objects.equals(subjectType, other.subjectType)
-                && context.equals(other.context);
+                && context.equals(other.context)
+                && resourceProperties.equals(other.resourceProperties);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(action, resourceType, resourceId, subjectType, context);
+        return Objects.hash(action, resourceType, resourceId, subjectType, context, resourceProperties);
     }
 
     /**
-     * Returns a description for logging. Context values are masked; names are shown.
+     * Returns a description for logging. Context and resource property values are masked; names are
+     * shown.
      */
     @Override
     public String toString() {
@@ -168,7 +185,11 @@ public final class PermissionSpec {
         if (subjectType != null) {
             out.append("subjectType=").append(subjectType).append(", ");
         }
-        out.append("context=").append(context.keySet()).append('}');
+        out.append("context=").append(context.keySet());
+        if (!resourceProperties.isEmpty()) {
+            out.append(", resourceProperties=").append(resourceProperties.keySet());
+        }
+        out.append('}');
         return out.toString();
     }
 
@@ -182,6 +203,7 @@ public final class PermissionSpec {
         private String resourceId;
         private String subjectType;
         private final Map<String, Object> context = new LinkedHashMap<>();
+        private final Map<String, Object> resourceProperties = new LinkedHashMap<>();
 
         private Builder() {
         }
@@ -243,10 +265,24 @@ public final class PermissionSpec {
         }
 
         /**
-         * Builds the spec. Context values are deep-copied.
+         * Adds a resource property, replacing any previous value with the same name. It replaces the
+         * inferred property with the same name, such as {@code parent}, and leaves the others.
+         *
+         * @param name  the property name
+         * @param value a JSON-compatible value, may be {@code null}
+         * @return this builder
+         */
+        public Builder resourceProperty(String name, Object value) {
+            resourceProperties.put(Objects.requireNonNull(name, "name must not be null"), value);
+            return this;
+        }
+
+        /**
+         * Builds the spec. Context values and resource property values are deep-copied.
          *
          * @return the spec
-         * @throws IllegalArgumentException if a context value is not JSON-compatible
+         * @throws IllegalArgumentException if a context value or a resource property value is not
+         *                                  JSON-compatible
          */
         public PermissionSpec build() {
             return new PermissionSpec(this);

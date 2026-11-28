@@ -32,6 +32,29 @@ class PermissionSpecTest {
     }
 
     @Test
+    void takesEachResourcePropertyFromTheFirstSpecThatHasIt() {
+        PermissionSpec endpoint = PermissionSpec.builder().resourceProperty("classification", "secret").build();
+        PermissionSpec route = PermissionSpec.builder()
+                .resourceProperty("classification", "public").resourceProperty("owner", "bob")
+                .build();
+
+        PermissionSpec combined = endpoint.orElse(route);
+
+        assertEquals(Map.of("classification", "secret", "owner", "bob"), combined.getResourceProperties());
+        assertEquals(Map.of(), combined.getContext());
+    }
+
+    @Test
+    void isNotEmptyWithOnlyAResourceProperty() {
+        PermissionSpec spec = PermissionSpec.builder().resourceProperty("owner", "bob").build();
+
+        assertFalse(spec.isEmpty());
+        assertEquals(spec, PermissionSpec.builder().resourceProperty("owner", "bob").build());
+        assertEquals(spec.hashCode(), PermissionSpec.builder().resourceProperty("owner", "bob").build().hashCode());
+        assertFalse(spec.equals(PermissionSpec.builder().context("owner", "bob").build()));
+    }
+
+    @Test
     void keepsAnEmptySpecEmpty() {
         assertTrue(PermissionSpec.none().isEmpty());
         assertSame(PermissionSpec.none(), PermissionSpec.none().orElse(PermissionSpec.none()));
@@ -46,6 +69,20 @@ class PermissionSpecTest {
 
         assertTrue(text.contains("ip"));
         assertFalse(text.contains("10.0.0.1"));
+    }
+
+    @Test
+    void masksResourcePropertyValues() {
+        String text = PermissionSpec.builder().resourceProperty("owner", "bob@example.com").build().toString();
+
+        assertTrue(text.contains("owner"));
+        assertFalse(text.contains("bob@example.com"));
+    }
+
+    @Test
+    void rejectsResourcePropertyValuesThatAreNotJson() {
+        assertThrows(IllegalArgumentException.class,
+                () -> PermissionSpec.builder().resourceProperty("at", Instant.now()).build());
     }
 
     @Test

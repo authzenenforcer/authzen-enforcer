@@ -7,8 +7,10 @@ import org.springframework.expression.Expression;
 import org.springframework.expression.spel.ast.Literal;
 import org.springframework.expression.spel.standard.SpelExpression;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -39,6 +41,7 @@ public final class HandlerPermission {
     private final PermissionSpec literals;
     private final Expression resourceId;
     private final Map<String, Expression> context;
+    private final Map<String, Expression> resourceProperties;
     private final Predicate<String> excluded;
     private final int maxIdLength;
     private final boolean readsParameters;
@@ -48,29 +51,39 @@ public final class HandlerPermission {
     private final Set<String> readHeaders;
 
     HandlerPermission(String handler, Source source, PermissionSpec literals, Expression resourceId,
-            Map<String, Expression> context, Predicate<String> excluded, int maxIdLength,
-            Set<String> boundArguments) {
+            Map<String, Expression> context, Map<String, Expression> resourceProperties,
+            Predicate<String> excluded, int maxIdLength, Set<String> boundArguments) {
         this.handler = handler;
         this.source = source;
         this.literals = literals;
         this.resourceId = resourceId;
         this.context = context;
+        this.resourceProperties = resourceProperties;
         this.excluded = excluded;
         this.maxIdLength = maxIdLength;
-        this.readsParameters = (resourceId != null && Expressions.readsParameters(resourceId))
-                || context.values().stream().anyMatch(Expressions::readsParameters);
+        this.readsParameters = expressions(resourceId, context, resourceProperties).stream()
+                .anyMatch(Expressions::readsParameters);
         this.boundArguments = Set.copyOf(boundArguments);
         this.bindsData = !boundArguments.isEmpty();
-        this.readParameters = readNames(resourceId, context, "parameter");
-        this.readHeaders = readNames(resourceId, context, "header");
+        List<Expression> expressions = expressions(resourceId, context, resourceProperties);
+        this.readParameters = readNames(expressions, "parameter");
+        this.readHeaders = readNames(expressions, "header");
     }
 
-    private static Set<String> readNames(Expression resourceId, Map<String, Expression> context, String method) {
-        Set<String> names = new LinkedHashSet<>();
+    private static List<Expression> expressions(Expression resourceId, Map<String, Expression> context,
+            Map<String, Expression> resourceProperties) {
+        List<Expression> expressions = new ArrayList<>();
         if (resourceId != null) {
-            names.addAll(Expressions.readNames(resourceId, method));
+            expressions.add(resourceId);
         }
-        context.values().forEach(expression -> names.addAll(Expressions.readNames(expression, method)));
+        expressions.addAll(context.values());
+        expressions.addAll(resourceProperties.values());
+        return expressions;
+    }
+
+    private static Set<String> readNames(List<Expression> expressions, String method) {
+        Set<String> names = new LinkedHashSet<>();
+        expressions.forEach(expression -> names.addAll(Expressions.readNames(expression, method)));
         return Collections.unmodifiableSet(names);
     }
 
@@ -187,7 +200,7 @@ public final class HandlerPermission {
      * @throws ExpressionFailure if an expression fails or gives an unusable value
      */
     public PermissionSpec spec(EvaluationContext variables) {
-        if (resourceId == null && context.isEmpty()) {
+        if (resourceId == null && context.isEmpty() && resourceProperties.isEmpty()) {
             return literals;
         }
         PermissionSpec.Builder spec = PermissionSpec.builder();
@@ -195,12 +208,14 @@ public final class HandlerPermission {
             spec.resourceId(resourceId(evaluate("resourceId", resourceId, variables)));
         }
         context.forEach((name, expression) -> spec.context(name, evaluate("context " + name, expression, variables)));
+        resourceProperties.forEach((name, expression) -> spec.resourceProperty(name,
+                evaluate("resource property " + name, expression, variables)));
         try {
             return spec.build().orElse(literals);
         } catch (IllegalArgumentException e) {
             // The message names the type of the value, never the value
-            throw new ExpressionFailure("A context expression of " + handler + " gave a value that is not"
-                    + " JSON-compatible: " + e.getMessage());
+            throw new ExpressionFailure("A context or resource property expression of " + handler + " gave a"
+                    + " value that is not JSON-compatible: " + e.getMessage());
         }
     }
 

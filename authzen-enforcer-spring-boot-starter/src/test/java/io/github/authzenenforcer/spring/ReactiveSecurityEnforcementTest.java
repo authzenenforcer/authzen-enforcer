@@ -133,6 +133,22 @@ class ReactiveSecurityEnforcementTest {
     }
 
     @Test
+    void evaluatesResourcePropertiesOfTheAnnotation() {
+        client.mutateWith(alice()).get().uri("/documents/42/download?folder=f1").exchange()
+                .expectStatus().isOk();
+
+        Map<String, Object> request = PDP.lastRequest();
+        assertEquals(Map.of("name", "download"), request.get("action"));
+        Map<String, Object> properties = new HashMap<>();
+        properties.put("parent", Map.of("type", "folder", "id", "f1"));
+        properties.put("ancestors", List.of(Map.of("type", "documents", "id", "42")));
+        properties.put("owner", "alice");
+        // Credentials stay out of reach of expressions
+        properties.put("auth", null);
+        assertEquals(Map.of("type", "document", "id", "42", "properties", properties), request.get("resource"));
+    }
+
+    @Test
     void checksAResourceIdThatAnExpressionGives() {
         client.mutateWith(alice()).post().uri("/notes/share?ref=n-1").exchange().expectStatus().isOk();
         assertEquals(Map.of("type", "note", "id", "n-1"), PDP.lastRequest().get("resource"));
@@ -333,7 +349,8 @@ class ReactiveSecurityEnforcementTest {
 
         Map<String, Object> request = PDP.lastRequest();
         assertEquals(Map.of("name", "read"), request.get("action"));
-        assertEquals(Map.of("type", "report", "id", "3"), request.get("resource"));
+        assertEquals(Map.of("type", "report", "id", "3", "properties", Map.of("source", "type", "kind", "report")),
+                request.get("resource"));
         assertEquals(Map.of("level", "type"), request.get("context"));
     }
 
