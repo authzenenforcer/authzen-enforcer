@@ -274,6 +274,20 @@ class AutoConfigurationTest {
     }
 
     @Test
+    void failsToStartWithAMalformedResourceProperty() {
+        new WebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(WebMvcAutoConfiguration.class, AuthZenAutoConfiguration.class,
+                        AuthZenWebMvcAutoConfiguration.class))
+                .withUserConfiguration(MalformedResourceProperty.class)
+                .withPropertyValues("authzen.pdp.url=https://pdp.example.com")
+                .run(context -> {
+                    assertNotNull(context.getStartupFailure());
+                    assertTrue(rootMessage(context.getStartupFailure())
+                            .contains("The resource property \"owner\" of "), rootMessage(context.getStartupFailure()));
+                });
+    }
+
+    @Test
     void warnsAboutAnnotationsOfApplicationsWithoutWebEnforcement() {
         List<String> warnings = warnings(() -> runner.withPropertyValues("authzen.pdp.url=https://pdp.example.com")
                 .withUserConfiguration(Service.class)
@@ -518,6 +532,16 @@ class AutoConfigurationTest {
 
         @CheckPermission
         @SkipPermissionCheck
+        @GetMapping("/things")
+        String things() {
+            return "things";
+        }
+    }
+
+    @RestController
+    static class MalformedResourceProperty {
+
+        @CheckPermission(resourceProperties = "owner")
         @GetMapping("/things")
         String things() {
             return "things";

@@ -156,6 +156,76 @@ class RequestInferrerTest {
     }
 
     @Test
+    void addsExplicitResourcePropertiesAndKeepsTheInferredOnes() {
+        EvaluationRequest evaluation = evaluate(RequestInferrer.defaults(),
+                request("GET", "/tenants/{t}/documents/{id}").pathVariable("t", "acme").pathVariable("id", "42").build(),
+                PermissionSpec.builder().resourceProperty("classification", "secret").build());
+
+        Map<String, Object> properties = evaluation.getResource().getProperties();
+        assertEquals("secret", properties.get("classification"));
+        assertEquals(Map.of("type", "tenants", "id", "acme"), properties.get("parent"));
+        assertEquals(List.of(Map.of("type", "tenants", "id", "acme")), properties.get("ancestors"));
+        assertEquals("documents", evaluation.getResource().getType());
+        assertEquals("42", evaluation.getResource().getId());
+    }
+
+    @Test
+    void replacesOnlyTheInferredPropertyWithTheSameName() {
+        // The route's parent is the document itself once the type and id name it: the endpoint fixes it
+        EvaluationRequest evaluation = evaluate(RequestInferrer.defaults(),
+                request("GET", "/documents/{id}/download").pathVariable("id", "42").build(),
+                PermissionSpec.builder().action("download").resourceType("document").resourceId("42")
+                        .resourceProperty("parent", Map.of("type", "folder", "id", "f1")).build());
+
+        Map<String, Object> properties = evaluation.getResource().getProperties();
+        assertEquals(Map.of("type", "folder", "id", "f1"), properties.get("parent"));
+        assertEquals(List.of(Map.of("type", "documents", "id", "42")), properties.get("ancestors"));
+        assertEquals(Action.of("download"), evaluation.getAction());
+    }
+
+    @Test
+    void prefersTheEndpointResourcePropertyOverTheRouteOverride() {
+        RequestInferrer inferrer = RequestInferrer.builder()
+                .overrides(RouteOverrides.builder()
+                        .route("/documents/{id}", PermissionSpec.builder()
+                                .resourceProperty("classification", "public").resourceProperty("owner", "bob")
+                                .build())
+                        .build())
+                .build();
+        RequestDescription request = request("GET", "/documents/{id}").pathVariable("id", "42").build();
+
+        EvaluationRequest fromOverride = evaluate(inferrer, request, PermissionSpec.none());
+        EvaluationRequest fromEndpoint = evaluate(inferrer, request,
+                PermissionSpec.builder().resourceProperty("classification", "secret").build());
+
+        assertEquals(Resource.builder().type("documents").id("42")
+                .property("classification", "public").property("owner", "bob").build(), fromOverride.getResource());
+        assertEquals(Resource.builder().type("documents").id("42")
+                .property("classification", "secret").property("owner", "bob").build(), fromEndpoint.getResource());
+        assertEquals(Optional.empty(), fromEndpoint.getContext());
+    }
+
+    @Test
+    void keepsTheCollectionAndItsActionWithExplicitResourceProperties() {
+        EvaluationRequest evaluation = evaluate(RequestInferrer.defaults(), request("GET", "/documents").build(),
+                PermissionSpec.builder().resourceProperty("archived", false).build());
+
+        assertEquals(Resource.builder().type("collection").id("documents").property("archived", false).build(),
+                evaluation.getResource());
+        assertEquals(Action.of("list"), evaluation.getAction());
+    }
+
+    @Test
+    void addsResourcePropertiesToAnExplicitResourceOnARouteThatCannotBeInferredFrom() {
+        EvaluationRequest evaluation = evaluate(RequestInferrer.defaults(),
+                request("GET", "/{tenant}/reports").pathVariable("tenant", "acme").build(),
+                PermissionSpec.builder().resourceType("report").resourceId("r1").resourceProperty("tenant", "acme").build());
+
+        assertEquals(Resource.builder().type("report").id("r1").property("tenant", "acme").build(),
+                evaluation.getResource());
+    }
+
+    @Test
     void replacesOnlyTheTypeOfASingleResource() {
         EvaluationRequest evaluation = evaluate(RequestInferrer.defaults(),
                 request("GET", "/documents/{id}").pathVariable("id", "42").build(),

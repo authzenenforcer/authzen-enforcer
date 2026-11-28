@@ -31,6 +31,7 @@ import java.util.Map;
 
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
@@ -130,6 +131,24 @@ class SecurityEnforcementTest {
         context.put("auth", null);
         context.put("token", null);
         assertEquals(context, request.get("context"));
+    }
+
+    @Test
+    void evaluatesResourcePropertiesOfTheAnnotation() throws Exception {
+        mvc.perform(get("/documents/42/download").param("folder", "f1").with(alice()))
+                .andExpect(status().isOk());
+
+        Map<String, Object> request = PDP.lastRequest();
+        assertEquals(Map.of("name", "download"), request.get("action"));
+        Map<String, Object> properties = new HashMap<>();
+        // The explicit parent replaces the route's, which is the document itself; ancestors stay
+        properties.put("parent", Map.of("type", "folder", "id", "f1"));
+        properties.put("ancestors", List.of(Map.of("type", "documents", "id", "42")));
+        properties.put("owner", "alice");
+        // Credentials stay out of reach of expressions
+        properties.put("auth", null);
+        assertEquals(Map.of("type", "document", "id", "42", "properties", properties), request.get("resource"));
+        assertNull(request.get("context"));
     }
 
     @Test
@@ -287,7 +306,8 @@ class SecurityEnforcementTest {
 
         Map<String, Object> request = PDP.lastRequest();
         assertEquals(Map.of("name", "read"), request.get("action"));
-        assertEquals(Map.of("type", "report", "id", "3"), request.get("resource"));
+        assertEquals(Map.of("type", "report", "id", "3", "properties", Map.of("source", "type", "kind", "report")),
+                request.get("resource"));
         assertEquals(Map.of("level", "type"), request.get("context"));
     }
 
@@ -298,7 +318,8 @@ class SecurityEnforcementTest {
 
         Map<String, Object> request = PDP.lastRequest();
         assertEquals(Map.of("name", "export"), request.get("action"));
-        assertEquals(Map.of("type", "report", "id", "3"), request.get("resource"));
+        assertEquals(Map.of("type", "report", "id", "3", "properties", Map.of("source", "method", "kind", "report")),
+                request.get("resource"));
         assertEquals(Map.of("level", "method"), request.get("context"));
     }
 

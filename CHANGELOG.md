@@ -7,6 +7,17 @@ the API.
 
 ## [Unreleased]
 
+### Added
+
+- Applications define the properties of the resource explicitly: `@CheckPermission(resourceProperties
+  = "name=expression")` in the Spring Boot starter, with the same expressions as `context`, and
+  `PermissionSpec.builder().resourceProperty(name, value)` in the core, also through
+  `RouteOverrides`. The endpoint wins over the route override per property, and each property
+  replaces only the inferred one with the same name, so `parent` and `ancestors` stay unless they
+  are named. PDPs that decide with the attributes a request carries, such as Cerbos, can so
+  evaluate what a resource is
+  ([#124](https://github.com/authzenenforcer/authzen-enforcer/issues/124)).
+
 ## [0.5.0] - 2026-11-25
 
 ### Added
