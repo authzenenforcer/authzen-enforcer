@@ -46,8 +46,9 @@ public interface ResourcePropertyLoader {
      * <p>The enforcer calls {@link #loadAsync}, whose default calls this method on the thread that
      * enforces. A blocking call cannot be stopped at the timeout, so bound its own waits, such as
      * those of a database query. A loader for a reactive application, such as one with Spring
-     * WebFlux, implements {@link #loadAsync} or is created with {@link #async}, so that no event
-     * loop thread blocks.
+     * WebFlux, implements {@link #loadAsync} or is created with {@link #async}, so that it does not
+     * hold a thread while it waits: an event loop, or a worker of the bounded pool that the Spring
+     * Boot starter decides on.
      *
      * @param evaluation the evaluation request that the PDP is asked, with the resource as inferred
      *                   and explicitly set
@@ -61,7 +62,10 @@ public interface ResourcePropertyLoader {
      *
      * <p>The enforcer waits for the stage at most for {@link Enforcer.Builder#resourcePropertyTimeout},
      * and cancels it when the time is up or the caller gives up, so return a new stage for every
-     * call. The default returns the result of {@link #load} as a completed stage.
+     * call. In {@link Enforcer#enforceAsync}, the call to the PDP then starts on the thread that
+     * completes the stage, such as an event loop of a reactive database driver, so a
+     * {@link io.github.authzenenforcer.core.auth.CredentialProvider} must not block there either.
+     * The default returns the result of {@link #load} as a completed stage.
      *
      * @param evaluation the evaluation request that the PDP is asked
      * @param request    the request being enforced

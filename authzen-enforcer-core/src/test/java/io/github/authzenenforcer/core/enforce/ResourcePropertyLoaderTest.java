@@ -228,6 +228,24 @@ class ResourcePropertyLoaderTest {
     }
 
     @Test
+    void completesWithAFailureForAFaultyStageOfTheLoader() {
+        Pdp pdp = new Pdp();
+        CompletableFuture<LoadedProperties> faulty = new CompletableFuture<>() {
+            @Override
+            public CompletableFuture<LoadedProperties> copy() {
+                throw new IllegalStateException("broken");
+            }
+        };
+
+        CompletionStage<EnforcementResult> result = enforcer(pdp, pending(faulty)).build()
+                .enforceAsync(READ, PermissionSpec.none());
+
+        assertEquals(Outcome.FAILED, result.toCompletableFuture().join().getOutcome());
+        assertTrue(faulty.isCancelled());
+        assertTrue(pdp.requests.isEmpty());
+    }
+
+    @Test
     void cancelsALoaderThatDoesNotAnswerInTime() {
         Pdp pdp = new Pdp();
         CompletableFuture<LoadedProperties> sync = new CompletableFuture<>();

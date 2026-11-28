@@ -299,7 +299,9 @@ or a `RouteOverrides` bean.
 The PDP's reason, if its response carries one, is not sent to the client. An
 `EnforcementResultHandler` bean (Spring WebFlux: `ReactiveEnforcementResultHandler`) answers
 instead of the default, for example to log the reason. A handler that neither throws nor sends an
-error status does not let the request through: the status of the result is sent for it.
+error status does not let the request through: the status of the result is sent for it. Keep the
+outcome and the reason out of the response too: with a `ResourcePropertyLoader`, a `REFUSED`
+outcome tells a missing resource from a forbidden one.
 
 Spring Security's reactive exception handling handles only `AccessDeniedException`, and tells
 anonymous callers from authenticated ones by the principal of the request: it answers `401` if
@@ -317,7 +319,7 @@ A `ResourcePropertyLoader` bean of the application adds properties that only its
 such as the classification of a document, to the resource of every request the PDP is asked
 about. It sees the evaluation request as inferred and explicitly set; a property of
 `resourceProperties` wins over a loaded one. `LoadedProperties.notFound()` answers `403` without
-asking the PDP, as a denial would, and a loader that fails or does not answer within
+asking the PDP, as a denial would, though sooner than a denial of the PDP; and a loader that fails or does not answer within
 `authzen.enforcer.resource.load-timeout` fails the request with `authzen.enforcer.error-status`,
 also when `fail-open` is set. See [Enforcement](enforcement.md#properties-the-request-does-not-hold).
 
@@ -338,7 +340,9 @@ ResourcePropertyLoader resourcePropertyLoader(DocumentRepository documents) {
 
 In Spring WebFlux, create it with `ResourcePropertyLoader.async(...)` from a reactive repository,
 such as `ResourcePropertyLoader.async((evaluation, request) -> documents.findById(...).map(...)
-.defaultIfEmpty(LoadedProperties.notFound()).toFuture())`, so that the event loop does not block.
+.defaultIfEmpty(LoadedProperties.notFound()).toFuture())`. The starter decides on a bounded worker
+pool (`Schedulers.boundedElastic()`), so a blocking `load` holds one of its workers for as long as
+it blocks.
 
 ## The caller's claims
 

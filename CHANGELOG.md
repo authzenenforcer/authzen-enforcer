@@ -21,8 +21,8 @@ the API.
   classification of a document, to the resource of every request the PDP is asked about:
   `Enforcer.builder(client).resourcePropertyLoader(loader)` in the core, a bean of the application
   in the Spring Boot starter. Explicit properties win over loaded ones. `LoadedProperties.notFound()`
-  denies with `403` as `REFUSED` without asking the PDP, so callers cannot tell a missing resource
-  from a forbidden one; a loader that fails or does not answer within `resourcePropertyTimeout`
+  denies with `403` as `REFUSED` without asking the PDP, with the answer of a denial, though sooner
+  than a denial of the PDP; a loader that fails or does not answer within `resourcePropertyTimeout`
   (`authzen.enforcer.resource.load-timeout`, 5 seconds) fails the request, and a fail-open policy
   never lets it through
   ([#124](https://github.com/authzenenforcer/authzen-enforcer/issues/124)).

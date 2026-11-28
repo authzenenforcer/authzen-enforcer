@@ -50,7 +50,8 @@ public final class LoadedProperties {
     /**
      * Returns a result for a resource that does not exist. The request is then denied with
      * {@value EnforcementResult#FORBIDDEN}, like a request that the PDP denies, without asking the
-     * PDP, so that the answer does not tell callers which resources exist.
+     * PDP, so that the status of the answer does not tell callers which resources exist. Its timing
+     * can: the answer comes without the exchange with the PDP that a denial of the PDP takes.
      *
      * @return the result
      */

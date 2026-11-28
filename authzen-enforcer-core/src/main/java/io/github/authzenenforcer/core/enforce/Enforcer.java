@@ -200,8 +200,18 @@ public final class Enforcer {
             load.cancel(true);
         }
         // The timeout completes a copy, so that the loader's stage is only ever cancelled
+        CompletableFuture<LoadedProperties> timed;
+        try {
+            timed = Objects.requireNonNull(load.copy(), "the resource property loader's stage gave no copy")
+                    .orTimeout(loadTimeoutNanos, TimeUnit.NANOSECONDS);
+        } catch (RuntimeException e) {
+            // A faulty future of the loader; the result must still complete
+            load.cancel(true);
+            completer.succeed(publish(request, start, loadFailed(inferred.evaluation, e)));
+            return result;
+        }
         Inferred before = inferred;
-        load.copy().orTimeout(loadTimeoutNanos, TimeUnit.NANOSECONDS).whenComplete((loaded, error) -> {
+        timed.whenComplete((loaded, error) -> {
             if (error != null && unwrap(error) instanceof TimeoutException) {
                 load.cancel(true);
             }
@@ -292,7 +302,7 @@ public final class Enforcer {
                         new NullPointerException("the resource property loader gave no result")));
             }
             if (!loaded.isFound()) {
-                // Like a denial, so that callers do not learn which resources exist
+                // The status of a denial, so that it does not tell callers which resources exist
                 LOGGER.log(Level.DEBUG, () -> "Denied without asking the PDP: the resource property loader found no "
                         + LogText.of(evaluation.getResource().getType()));
                 return new Inferred(null, EnforcementResult.refused(NOT_FOUND));
@@ -640,7 +650,9 @@ public final class Enforcer {
         /**
          * Sets how long a request waits for the stage of the {@linkplain #resourcePropertyLoader
          * loader}. When the time is up, the stage is cancelled and the request fails with the status
-         * of the {@link EnforcementPolicy}. Defaults to {@link #DEFAULT_RESOURCE_PROPERTY_TIMEOUT}.
+         * of the {@link EnforcementPolicy}. In {@link Enforcer#enforceAsync}, such a result is
+         * completed on the shared timer thread of {@code CompletableFuture}, so keep what the caller
+         * runs on completion short. Defaults to {@link #DEFAULT_RESOURCE_PROPERTY_TIMEOUT}.
          *
          * @param timeout the timeout
          * @return this builder

@@ -313,8 +313,13 @@ wins over the loaded one. `LoadedProperties.none()` adds nothing, for example wh
 does not exist yet because the request creates it.
 
 `LoadedProperties.notFound()` denies the request with `403` as `REFUSED`, without asking the PDP.
-That is the status of a denial, so callers cannot tell a resource that does not exist from one
-they may not access. A loader that throws, completes exceptionally or gives `null` fails the
+The answer is that of a denial, with the same status, body and headers, so it does not tell
+callers whether the resource exists. Its timing can: without the exchange with the PDP, it comes
+sooner than a denial of the PDP, and the loader's own lookup may take longer for a resource it
+finds. Where callers must not learn which resources exist even from timing, keep the loader's
+timing even and the PDP close, or let the handler answer `404` only to callers the PDP permitted,
+with `LoadedProperties.none()`. A custom result handler that answers with the outcome or the reason
+of the result tells a missing resource from a forbidden one as well. A loader that throws, completes exceptionally or gives `null` fails the
 request, and so does one whose stage does not complete within `resourcePropertyTimeout` (5 seconds
 by default); the stage is then cancelled. Such a request is `FAILED` with the status of the policy,
 and a fail-open policy never lets it through: the PDP was not asked, so its availability is not the
@@ -324,8 +329,11 @@ reason. Cancelling the stage of `enforceAsync`, or interrupting the thread that 
 The enforcer calls `loadAsync`, whose default calls `load` on the thread that enforces. A load that
 blocks cannot be stopped at the timeout, so bound its own waits, such as a query timeout. A
 reactive application implements `loadAsync`, or creates the loader with
-`ResourcePropertyLoader.async(...)`, so that no event loop thread blocks, and returns a new stage
-for every call, since the enforcer may cancel it.
+`ResourcePropertyLoader.async(...)`, so that it holds no thread while it waits, and returns a new
+stage for every call, since the enforcer may cancel it. In `enforceAsync`, the call to the PDP
+then starts on the thread that completes the loader's stage, such as an event loop of a reactive
+database driver, so the credential provider must not block there either; and a request whose loader
+timed out completes on the shared timer thread of `CompletableFuture`.
 
 ## Context
 
