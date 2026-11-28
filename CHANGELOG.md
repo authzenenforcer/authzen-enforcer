@@ -16,7 +16,7 @@ the API.
   replaces only the inferred one with the same name, so `parent` and `ancestors` stay unless they
   are named. PDPs that decide with the attributes a request carries, such as Cerbos, can so
   evaluate what a resource is
-  ([#124](https://github.com/authzenenforcer/authzen-enforcer/issues/124)).
+  ([#126](https://github.com/authzenenforcer/authzen-enforcer/issues/126)).
 
 ## [0.5.0] - 2026-11-25
 
