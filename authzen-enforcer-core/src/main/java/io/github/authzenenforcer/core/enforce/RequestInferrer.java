@@ -132,7 +132,7 @@ public final class RequestInferrer {
             LOGGER.log(Level.DEBUG, () -> "Inferred action " + LogText.of(action) + " on a "
                     + LogText.of(inferred.getResource().getType()) + " for " + LogText.of(method) + " "
                     + LogText.of(request.getRoutePattern()));
-            return Inference.evaluate(evaluation.build());
+            return Inference.evaluate(evaluation.build(), explicit.getResourceProperties().keySet());
         } catch (InferenceException e) {
             log(e);
             return Inference.refused(e);

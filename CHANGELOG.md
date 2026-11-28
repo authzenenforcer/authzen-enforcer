@@ -17,6 +17,15 @@ the API.
   are named. PDPs that decide with the attributes a request carries, such as Cerbos, can so
   evaluate what a resource is
   ([#126](https://github.com/authzenenforcer/authzen-enforcer/issues/126)).
+- A `ResourcePropertyLoader` adds properties that only the application's store holds, such as the
+  classification of a document, to the resource of every request the PDP is asked about:
+  `Enforcer.builder(client).resourcePropertyLoader(loader)` in the core, a bean of the application
+  in the Spring Boot starter. Explicit properties win over loaded ones. `LoadedProperties.notFound()`
+  denies with `403` as `REFUSED` without asking the PDP, so callers cannot tell a missing resource
+  from a forbidden one; a loader that fails or does not answer within `resourcePropertyTimeout`
+  (`authzen.enforcer.resource.load-timeout`, 5 seconds) fails the request, and a fail-open policy
+  never lets it through
+  ([#124](https://github.com/authzenenforcer/authzen-enforcer/issues/124)).
 
 ## [0.5.0] - 2026-11-25
 

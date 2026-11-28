@@ -12,7 +12,8 @@ Listeners see such failed calls too; see [Observability](observability.md).
 
 The `Enforcer` fails closed as well. Its `EnforcementPolicy` can fail open, for the whole
 application, but only while the PDP is unavailable (a `PdpCommunicationException`); a rejected
-PEP credential, an invalid response and every other failure still deny. It logs a warning when
+PEP credential, an invalid response and every other failure still deny, and so does a failing or
+slow resource property loader, which runs before the PDP is asked. It logs a warning when
 it is built and whenever it lets a request through, and reports each such request; see
 [Enforcement](enforcement.md#policy).
 

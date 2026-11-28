@@ -1,5 +1,7 @@
 package io.github.authzenenforcer.spring;
 
+import io.github.authzenenforcer.core.enforce.LoadedProperties;
+import io.github.authzenenforcer.core.enforce.ResourcePropertyLoader;
 import io.github.authzenenforcer.spring.servlet.AuthZenWebMvcAutoConfiguration;
 import io.github.authzenenforcer.spring.servlet.ClaimsExtractor;
 import io.github.authzenenforcer.spring.servlet.EnforcementResultHandler;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -121,6 +124,43 @@ class PlainEnforcementTest {
                     MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
 
                     mvc.perform(get("/things/1")).andExpect(status().isForbidden());
+                });
+    }
+
+    @Test
+    void loadsResourcePropertiesWithTheLoaderOfTheApplication() {
+        ResourcePropertyLoader loader = (evaluation, request) -> "2".equals(evaluation.getResource().getId())
+                ? LoadedProperties.notFound()
+                : LoadedProperties.of(Map.of("classification", "secret"));
+        runner.withUserConfiguration(Callers.class)
+                .withBean(ResourcePropertyLoader.class, () -> loader)
+                .run(context -> {
+                    MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+
+                    mvc.perform(get("/things/1")).andExpect(status().isOk());
+                    assertEquals(Map.of("type", "things", "id", "1", "properties", Map.of("classification", "secret")),
+                            PDP.lastRequest().get("resource"));
+
+                    PDP.reset();
+                    // Answered like a denial, without asking the PDP
+                    mvc.perform(get("/things/2")).andExpect(status().isForbidden());
+                    assertTrue(PDP.requests().isEmpty());
+                });
+    }
+
+    @Test
+    void failsARequestWhoseLoaderDoesNotAnswerInTime() {
+        CompletableFuture<LoadedProperties> never = new CompletableFuture<>();
+        runner.withUserConfiguration(Callers.class)
+                .withBean(ResourcePropertyLoader.class, () -> ResourcePropertyLoader.async((evaluation, request) -> never))
+                .withPropertyValues("authzen.enforcer.resource.load-timeout=50ms", "authzen.enforcer.error-status=503",
+                        "authzen.enforcer.fail-open=true")
+                .run(context -> {
+                    MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+
+                    mvc.perform(get("/things/1")).andExpect(status().isServiceUnavailable());
+                    assertTrue(never.isCancelled());
+                    assertTrue(PDP.requests().isEmpty());
                 });
     }
 

@@ -4,6 +4,7 @@ import io.github.authzenenforcer.core.model.EvaluationRequest;
 
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * What a {@link RequestInferrer} made of a request.
@@ -31,23 +32,32 @@ public final class Inference {
         REFUSED
     }
 
-    private static final Inference NOT_ENFORCED = new Inference(Kind.NOT_ENFORCED, null, null, false);
-    private static final Inference UNAUTHENTICATED = new Inference(Kind.UNAUTHENTICATED, null, null, false);
+    private static final Inference NOT_ENFORCED = new Inference(Kind.NOT_ENFORCED, null, null, false, Set.of());
+    private static final Inference UNAUTHENTICATED = new Inference(Kind.UNAUTHENTICATED, null, null, false, Set.of());
 
     private final Kind kind;
     private final EvaluationRequest request;
     private final String reason;
     private final boolean misconfiguration;
+    // Names of the resource properties set explicitly, which loaded properties do not replace
+    private final Set<String> explicitResourceProperties;
 
-    private Inference(Kind kind, EvaluationRequest request, String reason, boolean misconfiguration) {
+    private Inference(Kind kind, EvaluationRequest request, String reason, boolean misconfiguration,
+            Set<String> explicitResourceProperties) {
         this.kind = kind;
         this.request = request;
         this.reason = reason;
         this.misconfiguration = misconfiguration;
+        this.explicitResourceProperties = explicitResourceProperties;
     }
 
     static Inference evaluate(EvaluationRequest request) {
-        return new Inference(Kind.EVALUATE, Objects.requireNonNull(request, "request must not be null"), null, false);
+        return evaluate(request, Set.of());
+    }
+
+    static Inference evaluate(EvaluationRequest request, Set<String> explicitResourceProperties) {
+        return new Inference(Kind.EVALUATE, Objects.requireNonNull(request, "request must not be null"), null, false,
+                Set.copyOf(explicitResourceProperties));
     }
 
     static Inference notEnforced() {
@@ -59,7 +69,7 @@ public final class Inference {
     }
 
     static Inference refused(InferenceException reason) {
-        return new Inference(Kind.REFUSED, null, reason.getMessage(), reason.isMisconfiguration());
+        return new Inference(Kind.REFUSED, null, reason.getMessage(), reason.isMisconfiguration(), Set.of());
     }
 
     /**
@@ -98,6 +108,10 @@ public final class Inference {
      */
     public boolean isMisconfiguration() {
         return misconfiguration;
+    }
+
+    Set<String> getExplicitResourceProperties() {
+        return explicitResourceProperties;
     }
 
     @Override

@@ -32,8 +32,8 @@ if (!result.isAllowed()) {
 | `DENIED` | no | 403 | the PDP denied the request |
 | `NOT_ENFORCED` | yes | | the method is exempt, such as a CORS preflight (`OPTIONS`) |
 | `UNAUTHENTICATED` | no | 401 | the caller is anonymous and no anonymous subject is configured |
-| `REFUSED` | no | 403 | nothing could be inferred safely; `getReason()` says why |
-| `FAILED` | no | 403 or 503 | no decision: the PDP failed, its circuit breaker is open, or an inference component threw |
+| `REFUSED` | no | 403 | nothing could be inferred safely, or the resource property loader found no such resource; `getReason()` says why |
+| `FAILED` | no | 403 or 503 | no decision: the PDP failed, its circuit breaker is open, an inference component threw, or the resource property loader failed or did not answer in time |
 | `FAILED_OPEN` | yes | | the PDP is unavailable, and the policy fails open |
 
 The enforcer never throws for a request it cannot decide; every failure is a result. A `FAILED`
@@ -285,6 +285,47 @@ A property name is used as it is, here and in `SubjectResolver.Builder.property(
 dot, such as `cerbos.roles`, is one property, not a nested object. The Spring Boot starter applies
 a `RoleMapping` with `authzen.enforcer.subject.authorities`; see
 [Spring Boot](spring-boot.md#the-callers-roles).
+
+### Properties the request does not hold
+
+Some PDPs, such as Cerbos, do not look up the attributes of a resource: they decide with the
+`resource.properties` that the request carries. A value that only the application's store holds,
+such as the classification of a document, comes from a `ResourcePropertyLoader`:
+
+```java
+ResourcePropertyLoader loader = (evaluation, request) -> {
+    Resource resource = evaluation.getResource();
+    if (!"documents".equals(resource.getType()) || "create".equals(evaluation.getAction().getName())) {
+        return LoadedProperties.none();
+    }
+    return documents.findById(resource.getId())
+            .map(document -> LoadedProperties.of(Map.of("classification", document.classification())))
+            .orElse(LoadedProperties.notFound());
+};
+Enforcer enforcer = Enforcer.builder(client).resourcePropertyLoader(loader).build();
+```
+
+The enforcer asks the loader only for requests it sends to the PDP, after the evaluation request
+is inferred and the explicit values are applied, so the loader sees the resource that the PDP is
+asked about, with its action and subject. A loaded property replaces the inferred property with
+the same name, such as `parent`; a property that the endpoint or a route override sets explicitly
+wins over the loaded one. `LoadedProperties.none()` adds nothing, for example where the resource
+does not exist yet because the request creates it.
+
+`LoadedProperties.notFound()` denies the request with `403` as `REFUSED`, without asking the PDP.
+That is the status of a denial, so callers cannot tell a resource that does not exist from one
+they may not access. A loader that throws, completes exceptionally or gives `null` fails the
+request, and so does one whose stage does not complete within `resourcePropertyTimeout` (5 seconds
+by default); the stage is then cancelled. Such a request is `FAILED` with the status of the policy,
+and a fail-open policy never lets it through: the PDP was not asked, so its availability is not the
+reason. Cancelling the stage of `enforceAsync`, or interrupting the thread that waits in
+`enforce`, cancels the loader's stage too.
+
+The enforcer calls `loadAsync`, whose default calls `load` on the thread that enforces. A load that
+blocks cannot be stopped at the timeout, so bound its own waits, such as a query timeout. A
+reactive application implements `loadAsync`, or creates the loader with
+`ResourcePropertyLoader.async(...)`, so that no event loop thread blocks, and returns a new stage
+for every call, since the enforcer may cancel it.
 
 ## Context
 

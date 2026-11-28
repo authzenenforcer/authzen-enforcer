@@ -12,21 +12,27 @@ import io.github.authzenenforcer.core.internal.event.EventDispatcher;
 import io.github.authzenenforcer.core.internal.text.LogText;
 import io.github.authzenenforcer.core.model.EvaluationRequest;
 import io.github.authzenenforcer.core.model.EvaluationResponse;
+import io.github.authzenenforcer.core.model.Resource;
 import io.github.authzenenforcer.core.spi.PepListener;
 
 import java.lang.System.Logger.Level;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -50,6 +56,13 @@ import java.util.concurrent.atomic.AtomicReference;
  * {@linkplain EnforcementPolicy.Builder#failOpen(boolean) fail-open policy} lets a request through
  * whose call to the PDP failed because the PDP could not be reached in time.
  *
+ * <p>With a {@linkplain Builder#resourcePropertyLoader resource property loader}, the enforcer
+ * loads the properties of the resource before it asks the PDP, and only for requests it asks
+ * about. A resource that the loader does not find is denied with
+ * {@value EnforcementResult#FORBIDDEN} as {@linkplain EnforcementResult.Outcome#REFUSED refused}, like
+ * a denial of the PDP; a loader that fails or does not answer in time fails the request, which is
+ * never let through then, even by a fail-open policy.
+ *
  * <p>A caller that gives up stops the call to the PDP: cancelling the stage of
  * {@link #enforceAsync}, or interrupting the thread that waits in {@link #enforce}, aborts the
  * exchange as described in {@link AuthZenClient#evaluateAsync}. Such a request gets no result;
@@ -61,12 +74,17 @@ public final class Enforcer {
 
     private static final System.Logger LOGGER = System.getLogger(Enforcer.class.getName());
 
+    private static final String NOT_FOUND = "The resource property loader found no such resource";
+    // A wait whose deadline fits into nanoTime arithmetic
+    private static final long MAX_TIMEOUT_NANOS = Long.MAX_VALUE / 2;
     // Causes named in the log of a request without a decision
     private static final int MAX_CAUSES = 5;
 
     private final AuthZenClient client;
     private final RequestInferrer inferrer;
     private final EnforcementPolicy policy;
+    private final ResourcePropertyLoader loader;
+    private final long loadTimeoutNanos;
     private final EventDispatcher events;
     private final EventDispatcher.Throttle failOpenWarnings = new EventDispatcher.Throttle(System::nanoTime);
     private final EventDispatcher.Throttle componentWarnings = new EventDispatcher.Throttle(System::nanoTime);
@@ -76,6 +94,8 @@ public final class Enforcer {
         this.client = builder.client;
         this.inferrer = builder.inferrer;
         this.policy = builder.policy;
+        this.loader = builder.loader;
+        this.loadTimeoutNanos = nanos(builder.loadTimeout);
         this.events = EventDispatcher.create(builder.listeners, builder.listenerExecutor,
                 AuthZenClient.Builder.DEFAULT_LISTENER_QUEUE_CAPACITY,
                 AuthZenClient.Builder.DEFAULT_LISTENER_QUEUE_MAX_BYTES, EventContent.defaults());
@@ -107,17 +127,21 @@ public final class Enforcer {
     public EnforcementResult enforce(RequestDescription request, PermissionSpec spec) {
         long start = System.nanoTime();
         Inferred inferred = infer(request, spec);
+        if (inferred.result == null && loader != null) {
+            inferred = loadAndWait(request, start, inferred);
+        }
         if (inferred.result != null) {
             return publish(request, start, inferred.result);
         }
+        EvaluationRequest evaluation = inferred.evaluation;
         CompletableFuture<EvaluationResponse> call;
         try {
-            call = call(inferred.evaluation);
+            call = call(evaluation);
         } catch (RuntimeException e) {
-            return publish(request, start, failed(inferred.evaluation, e));
+            return publish(request, start, failed(evaluation, e));
         }
         try {
-            return publish(request, start, decided(inferred.evaluation, call.get(), null));
+            return publish(request, start, decided(evaluation, call.get(), null));
         } catch (InterruptedException e) {
             call.cancel(true);
             Thread.currentThread().interrupt();
@@ -127,7 +151,7 @@ public final class Enforcer {
             throw cancelled;
         } catch (ExecutionException | CancellationException e) {
             // A cancel that did not come from this caller is a failure like any other
-            return publish(request, start, decided(inferred.evaluation, null, e));
+            return publish(request, start, decided(evaluation, null, e));
         }
     }
 
@@ -135,9 +159,9 @@ public final class Enforcer {
      * Decides about a request without blocking.
      *
      * <p>The stage cannot be completed by its holder. Cancelling it, or the future that
-     * {@code toCompletableFuture()} returns, stops the call to the PDP, as described in
-     * {@link AuthZenClient#evaluateAsync}; reactive libraries cancel it that way when their
-     * subscriber cancels.
+     * {@code toCompletableFuture()} returns, stops the loading of resource properties and the call
+     * to the PDP, as described in {@link AuthZenClient#evaluateAsync}; reactive libraries cancel it
+     * that way when their subscriber cancels.
      *
      * @param request the request
      * @param spec    the explicit values of the endpoint
@@ -146,9 +170,10 @@ public final class Enforcer {
     public CompletionStage<EnforcementResult> enforceAsync(RequestDescription request, PermissionSpec spec) {
         long start = System.nanoTime();
         Inferred inferred = infer(request, spec);
-        AtomicReference<CompletableFuture<EvaluationResponse>> call = new AtomicReference<>();
+        // The step in progress: loading the resource properties or calling the PDP
+        AtomicReference<CompletableFuture<?>> step = new AtomicReference<>();
         CallResult.Completer<EnforcementResult> completer = CallResult.create(() -> {
-            CompletableFuture<EvaluationResponse> current = call.get();
+            CompletableFuture<?> current = step.get();
             if (current != null) {
                 current.cancel(true);
             }
@@ -158,25 +183,166 @@ public final class Enforcer {
             completer.succeed(publish(request, start, inferred.result));
             return result;
         }
-        try {
-            call.set(call(inferred.evaluation));
-        } catch (RuntimeException e) {
-            completer.succeed(publish(request, start, failed(inferred.evaluation, e)));
+        if (loader == null) {
+            send(request, start, inferred.evaluation, step, completer);
             return result;
         }
+        CompletableFuture<LoadedProperties> load;
+        try {
+            load = startLoad(inferred.evaluation, request);
+        } catch (RuntimeException e) {
+            completer.succeed(publish(request, start, loadFailed(inferred.evaluation, e)));
+            return result;
+        }
+        step.set(load);
+        // A cancel before the line above found nothing to stop
+        if (result.isCancelled()) {
+            load.cancel(true);
+        }
+        // The timeout completes a copy, so that the loader's stage is only ever cancelled
+        Inferred before = inferred;
+        load.copy().orTimeout(loadTimeoutNanos, TimeUnit.NANOSECONDS).whenComplete((loaded, error) -> {
+            if (error != null && unwrap(error) instanceof TimeoutException) {
+                load.cancel(true);
+            }
+            if (result.isCancelled()) {
+                publishCancelled(request, start);
+                return;
+            }
+            Inferred after = loaded(before, loaded, error);
+            if (after.result == null) {
+                send(request, start, after.evaluation, step, completer);
+            } else if (completer.succeed(after.result)) {
+                publish(request, start, after.result);
+            } else {
+                publishCancelled(request, start);
+            }
+        });
+        return result;
+    }
+
+    private void send(RequestDescription request, long start, EvaluationRequest evaluation,
+            AtomicReference<CompletableFuture<?>> step, CallResult.Completer<EnforcementResult> completer) {
+        CallResult<EnforcementResult> result = completer.result();
+        CompletableFuture<EvaluationResponse> call;
+        try {
+            call = call(evaluation);
+        } catch (RuntimeException e) {
+            completer.succeed(publish(request, start, failed(evaluation, e)));
+            return;
+        }
+        step.set(call);
         // A cancel before the line above found no call to stop
         if (result.isCancelled()) {
-            call.get().cancel(true);
+            call.cancel(true);
         }
-        call.get().whenComplete((response, error) -> {
-            EnforcementResult outcome = decided(inferred.evaluation, response, error);
+        call.whenComplete((response, error) -> {
+            EnforcementResult outcome = decided(evaluation, response, error);
             if (completer.succeed(outcome)) {
                 publish(request, start, outcome);
             } else {
                 publishCancelled(request, start);
             }
         });
-        return result;
+    }
+
+    // Waits for the loader's stage at most for the timeout; a loadAsync that blocks before it
+    // returns the stage cannot be stopped
+    private Inferred loadAndWait(RequestDescription request, long start, Inferred inferred) {
+        CompletableFuture<LoadedProperties> load;
+        try {
+            load = startLoad(inferred.evaluation, request);
+        } catch (RuntimeException e) {
+            return new Inferred(null, loadFailed(inferred.evaluation, e));
+        }
+        try {
+            return loaded(inferred, load.get(loadTimeoutNanos, TimeUnit.NANOSECONDS), null);
+        } catch (InterruptedException e) {
+            load.cancel(true);
+            Thread.currentThread().interrupt();
+            publishCancelled(request, start);
+            CancellationException cancelled = new CancellationException(
+                    "Interrupted while waiting for the resource properties");
+            cancelled.initCause(e);
+            throw cancelled;
+        } catch (TimeoutException e) {
+            load.cancel(true);
+            return loaded(inferred, null, e);
+        } catch (ExecutionException | CancellationException e) {
+            return loaded(inferred, null, e);
+        }
+    }
+
+    private CompletableFuture<LoadedProperties> startLoad(EvaluationRequest evaluation, RequestDescription request) {
+        CompletionStage<LoadedProperties> stage = Objects.requireNonNull(loader.loadAsync(evaluation, request),
+                "the resource property loader returned no stage");
+        return Objects.requireNonNull(stage.toCompletableFuture(),
+                "the resource property loader's stage returned no future");
+    }
+
+    // Never throws, so that an asynchronous result always completes
+    private Inferred loaded(Inferred inferred, LoadedProperties loaded, Throwable error) {
+        EvaluationRequest evaluation = inferred.evaluation;
+        try {
+            if (error != null) {
+                return new Inferred(null, loadFailed(evaluation, error));
+            }
+            if (loaded == null) {
+                return new Inferred(null, loadFailed(evaluation,
+                        new NullPointerException("the resource property loader gave no result")));
+            }
+            if (!loaded.isFound()) {
+                // Like a denial, so that callers do not learn which resources exist
+                LOGGER.log(Level.DEBUG, () -> "Denied without asking the PDP: the resource property loader found no "
+                        + LogText.of(evaluation.getResource().getType()));
+                return new Inferred(null, EnforcementResult.refused(NOT_FOUND));
+            }
+            if (loaded.getProperties().isEmpty()) {
+                return inferred;
+            }
+            return new Inferred(withProperties(evaluation, loaded.getProperties(), inferred.explicitResourceProperties),
+                    inferred.explicitResourceProperties);
+        } catch (RuntimeException | Error e) {
+            return new Inferred(null, loadFailed(evaluation, e));
+        }
+    }
+
+    // Loaded properties replace inferred ones, but not those that the endpoint sets explicitly
+    private static EvaluationRequest withProperties(EvaluationRequest evaluation, Map<String, Object> loaded,
+            Set<String> explicit) {
+        Resource resource = evaluation.getResource();
+        Map<String, Object> properties = new LinkedHashMap<>(resource.getProperties());
+        loaded.forEach((name, value) -> {
+            if (!explicit.contains(name)) {
+                properties.put(name, value);
+            }
+        });
+        EvaluationRequest.Builder replaced = EvaluationRequest.builder()
+                .subject(evaluation.getSubject())
+                .action(evaluation.getAction())
+                .resource(Resource.builder()
+                        .type(resource.getType())
+                        .id(resource.getId())
+                        .properties(properties)
+                        .build());
+        evaluation.getContext().ifPresent(replaced::context);
+        return replaced.build();
+    }
+
+    // The PDP was not asked, so its availability is not the reason, and the request never fails
+    // open; a loader that throws a PdpCommunicationException itself is wrapped for the same reason
+    private EnforcementResult loadFailed(EvaluationRequest evaluation, Throwable error) {
+        Throwable cause = unwrap(error);
+        String message = cause instanceof TimeoutException
+                ? "Loading the resource properties took longer than " + Duration.ofNanos(loadTimeoutNanos).toMillis()
+                        + " ms"
+                : "Loading the resource properties failed";
+        return EnforcementResult.failed(evaluation, new AuthZenException(message, cause), policy.getErrorStatus());
+    }
+
+    private static Throwable unwrap(Throwable error) {
+        return (error instanceof CompletionException || error instanceof ExecutionException) && error.getCause() != null
+                ? error.getCause() : error;
     }
 
     /**
@@ -212,6 +378,14 @@ public final class Enforcer {
         return policy;
     }
 
+    private static long nanos(Duration timeout) {
+        try {
+            return Math.min(timeout.toNanos(), MAX_TIMEOUT_NANOS);
+        } catch (ArithmeticException e) {
+            return MAX_TIMEOUT_NANOS;
+        }
+    }
+
     private Inferred infer(RequestDescription request, PermissionSpec spec) {
         Objects.requireNonNull(request, "request must not be null");
         Objects.requireNonNull(spec, "spec must not be null");
@@ -231,7 +405,7 @@ public final class Enforcer {
         }
         switch (inference.getKind()) {
             case EVALUATE:
-                return new Inferred(inference.getRequest().orElseThrow(), null);
+                return new Inferred(inference.getRequest().orElseThrow(), inference.getExplicitResourceProperties());
             case NOT_ENFORCED:
                 return new Inferred(null, EnforcementResult.notEnforced());
             case UNAUTHENTICATED:
@@ -357,7 +531,9 @@ public final class Enforcer {
 
     @Override
     public String toString() {
-        return "Enforcer{client=" + client + ", inferrer=" + inferrer + ", policy=" + policy + "}";
+        return "Enforcer{client=" + client + ", inferrer=" + inferrer + ", policy=" + policy
+                + (loader != null ? ", loader=" + loader + ", loadTimeout=" + Duration.ofNanos(loadTimeoutNanos) : "")
+                + "}";
     }
 
     /** The evaluation request to send, or the result if there is none. */
@@ -365,10 +541,18 @@ public final class Enforcer {
 
         private final EvaluationRequest evaluation;
         private final EnforcementResult result;
+        private final Set<String> explicitResourceProperties;
 
         Inferred(EvaluationRequest evaluation, EnforcementResult result) {
             this.evaluation = evaluation;
             this.result = result;
+            this.explicitResourceProperties = Set.of();
+        }
+
+        Inferred(EvaluationRequest evaluation, Set<String> explicitResourceProperties) {
+            this.evaluation = evaluation;
+            this.result = null;
+            this.explicitResourceProperties = explicitResourceProperties;
         }
     }
 
@@ -377,11 +561,16 @@ public final class Enforcer {
      */
     public static final class Builder {
 
+        /** The default of {@link #resourcePropertyTimeout(Duration)}. */
+        public static final Duration DEFAULT_RESOURCE_PROPERTY_TIMEOUT = Duration.ofSeconds(5);
+
         private final AuthZenClient client;
         private RequestInferrer inferrer = RequestInferrer.defaults();
         private EnforcementPolicy policy = EnforcementPolicy.defaults();
         private final List<PepListener> listeners = new ArrayList<>();
         private Executor listenerExecutor;
+        private ResourcePropertyLoader loader;
+        private Duration loadTimeout = DEFAULT_RESOURCE_PROPERTY_TIMEOUT;
 
         private Builder(AuthZenClient client) {
             this.client = client;
@@ -432,6 +621,37 @@ public final class Enforcer {
          */
         public Builder listenerExecutor(Executor executor) {
             this.listenerExecutor = Objects.requireNonNull(executor, "executor must not be null");
+            return this;
+        }
+
+        /**
+         * Sets the loader of resource properties that requests do not hold. By default there is
+         * none, and the resource is asked about as it is inferred and explicitly set.
+         *
+         * @param loader the loader
+         * @return this builder
+         * @see ResourcePropertyLoader
+         */
+        public Builder resourcePropertyLoader(ResourcePropertyLoader loader) {
+            this.loader = Objects.requireNonNull(loader, "loader must not be null");
+            return this;
+        }
+
+        /**
+         * Sets how long a request waits for the stage of the {@linkplain #resourcePropertyLoader
+         * loader}. When the time is up, the stage is cancelled and the request fails with the status
+         * of the {@link EnforcementPolicy}. Defaults to {@link #DEFAULT_RESOURCE_PROPERTY_TIMEOUT}.
+         *
+         * @param timeout the timeout
+         * @return this builder
+         * @throws IllegalArgumentException if the timeout is zero or negative
+         */
+        public Builder resourcePropertyTimeout(Duration timeout) {
+            Objects.requireNonNull(timeout, "timeout must not be null");
+            if (timeout.isZero() || timeout.isNegative()) {
+                throw new IllegalArgumentException("timeout must be positive");
+            }
+            this.loadTimeout = timeout;
             return this;
         }
 

@@ -7,6 +7,7 @@ import io.github.authzenenforcer.core.enforce.EnforcementPolicy;
 import io.github.authzenenforcer.core.enforce.Enforcer;
 import io.github.authzenenforcer.core.enforce.RequestInferrer;
 import io.github.authzenenforcer.core.enforce.ResourceInferrer;
+import io.github.authzenenforcer.core.enforce.ResourcePropertyLoader;
 import io.github.authzenenforcer.core.enforce.RouteOverrides;
 import io.github.authzenenforcer.core.enforce.SubjectResolver;
 import io.github.authzenenforcer.core.model.Subject;
@@ -246,20 +247,26 @@ public class AuthZenAutoConfiguration {
     }
 
     /**
-     * Creates the enforcer.
+     * Creates the enforcer. A {@link ResourcePropertyLoader} bean of the application loads the
+     * properties of resources that requests do not hold.
      *
-     * @param client    the client
-     * @param inferrer  the request inferrer
-     * @param policy    the policy
-     * @param listeners the listeners
+     * @param client     the client
+     * @param inferrer   the request inferrer
+     * @param policy     the policy
+     * @param listeners  the listeners
+     * @param loader     the resource property loader, if the application has one
+     * @param properties the properties
      * @return the enforcer
      */
     @Bean
     @ConditionalOnMissingBean
     public Enforcer authZenEnforcer(AuthZenClient client, RequestInferrer inferrer, EnforcementPolicy policy,
-            ObjectProvider<PepListener> listeners) {
-        Enforcer.Builder builder = Enforcer.builder(client).inferrer(inferrer).policy(policy);
+            ObjectProvider<PepListener> listeners, ObjectProvider<ResourcePropertyLoader> loader,
+            AuthZenProperties properties) {
+        Enforcer.Builder builder = Enforcer.builder(client).inferrer(inferrer).policy(policy)
+                .resourcePropertyTimeout(properties.getEnforcer().getResource().getLoadTimeout());
         listeners.orderedStream().forEach(builder::listener);
+        loader.ifAvailable(builder::resourcePropertyLoader);
         return builder.build();
     }
 
