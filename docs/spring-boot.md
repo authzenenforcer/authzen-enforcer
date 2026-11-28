@@ -171,10 +171,15 @@ void publish(@PathVariable String id) { ... }
   unless they are named, also when `resourceType` or `resourceId` replaces the type or id. Name
   `parent` where the route's enclosing resource is not that of the resource asked about: on
   `GET /documents/{id}/download` with `resourceType = "document"` and `resourceId = "#id"`, the
-  route's parent is the document itself. See [Enforcement](enforcement.md#explicit-values-win).
-  An object value is an inline map with quoted keys, such as
-  `parent={'type': 'folder', 'id': #request.parameter('folder')}`; unquoted keys read like
-  properties and fail the startup.
+  route's parent is the document itself. The replacement must be as trustworthy as the route it
+  replaces, such as a path variable or a literal. See [Enforcement](enforcement.md#explicit-values-win).
+  An object value is an inline map with quoted keys, such as `parent={'type': 'folder', 'id': #folder}`;
+  unquoted keys read like properties and fail the startup.
+  A value read from the request, from a header, a parameter or a path variable, is chosen by the
+  caller, and the PDP takes it as an attribute of the resource. Read from the request only what the
+  handler acts on as well, such as the channel that `publish` above publishes to, or the path
+  variable that selects the resource. Never take an attribute that policies grant on and the caller
+  must not choose, such as an owner, a classification or a parent, from a header or a parameter.
   Expressions do not reach beans, so values that the request does not hold, such as the
   classification of a stored document, cannot be read here.
 - `resourceId` and the values of `context` and `resourceProperties` (`name=expression`) are SpEL

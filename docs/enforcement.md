@@ -168,7 +168,8 @@ explicit type or id replaces the inferred one. That is right where the route's e
 encloses the resource asked about, as on `GET /tenants/{t}/documents/{id}` with type `document`.
 It is not on `GET /documents/{id}/download` with type `document` and id `<id>`: the route's parent
 is `{type: "documents", id: <id>}`, the document itself. Name `parent` explicitly on such
-endpoints. An inferred property cannot be removed.
+endpoints, with a value as trustworthy as the route, such as a path variable or a literal; a
+parameter would let the caller choose the parent. An inferred property cannot be removed.
 
 ## Action
 

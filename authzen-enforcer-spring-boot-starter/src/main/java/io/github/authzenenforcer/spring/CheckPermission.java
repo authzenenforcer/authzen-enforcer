@@ -105,15 +105,21 @@ public @interface CheckPermission {
 
     /**
      * Properties of the resource, each as {@code name=expression}, such as
-     * {@code "owner=#request.header('X-Owner')"}. A value must evaluate to a JSON-compatible value;
+     * {@code "format=#request.parameter('format')"}. A value must evaluate to a JSON-compatible value;
      * an object is an inline map with quoted keys, such as
-     * {@code "parent={'type': 'folder', 'id': #request.parameter('folder')}"}.
+     * {@code "parent={'type': 'folder', 'id': #folder}"}.
+     *
+     * <p>A value read from the request is chosen by the caller, and the PDP takes it as an attribute
+     * of the resource. Read from the request only what the handler acts on as well, such as the path
+     * variable that selects the resource; never an attribute that policies grant on and the caller
+     * must not choose, such as an owner, a classification or a parent.
      *
      * <p>Each property replaces only the inferred property with the same name: the {@code parent}
      * and {@code ancestors} of a nested route stay unless they are named. They also stay when
      * {@link #resourceType()} or {@link #resourceId()} replaces the type or id; name {@code parent}
      * where the route's enclosing resource is not that of the resource asked about, such as
-     * {@code GET /documents/{id}/download} with {@code resourceType = "document", resourceId = "#id"}.
+     * {@code GET /documents/{id}/download} with {@code resourceType = "document", resourceId = "#id"},
+     * from a value as trustworthy as the route, such as a path variable.
      *
      * <p>Values that the request does not hold, such as the classification of a stored document,
      * cannot be read here: expressions do not reach beans.
