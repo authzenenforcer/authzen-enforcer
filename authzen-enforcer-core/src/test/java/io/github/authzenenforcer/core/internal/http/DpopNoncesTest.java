@@ -35,17 +35,36 @@ class DpopNoncesTest {
     }
 
     @Test
-    void keepsALimitedNumberOfOrigins() {
+    void forgetsTheOriginUsedLeastRecently() {
         DpopNonces nonces = new DpopNonces();
-        for (int i = 0; i < DpopNonces.MAX_ORIGINS + 5; i++) {
+        for (int i = 0; i < DpopNonces.MAX_ORIGINS; i++) {
             nonces.put(URI.create("https://pdp" + i + ".example.com/e"), "n" + i);
         }
-
+        // Using pdp0 makes pdp1 the least recently used origin
         assertEquals(Optional.of("n0"), nonces.get(URI.create("https://pdp0.example.com/e")));
-        assertEquals(Optional.empty(), nonces.get(URI.create("https://pdp" + DpopNonces.MAX_ORIGINS + ".example.com/e")));
-        // A known origin still gets its new nonce
-        nonces.put(URI.create("https://pdp0.example.com/e"), "next");
-        assertEquals(Optional.of("next"), nonces.get(URI.create("https://pdp0.example.com/e")));
+
+        nonces.put(URI.create("https://new.example.com/e"), "new");
+
+        assertEquals(Optional.of("new"), nonces.get(URI.create("https://new.example.com/e")));
+        assertEquals(Optional.of("n0"), nonces.get(URI.create("https://pdp0.example.com/e")));
+        assertEquals(Optional.empty(), nonces.get(URI.create("https://pdp1.example.com/e")));
+        assertEquals(Optional.of("n2"), nonces.get(URI.create("https://pdp2.example.com/e")));
+    }
+
+    @Test
+    void neverKeepsMoreThanTheLimit() {
+        DpopNonces nonces = new DpopNonces();
+        for (int i = 0; i < 3 * DpopNonces.MAX_ORIGINS; i++) {
+            nonces.put(URI.create("https://pdp" + i + ".example.com/e"), "n" + i);
+        }
+        int kept = 0;
+        for (int i = 0; i < 3 * DpopNonces.MAX_ORIGINS; i++) {
+            if (nonces.get(URI.create("https://pdp" + i + ".example.com/e")).isPresent()) {
+                kept++;
+            }
+        }
+
+        assertEquals(DpopNonces.MAX_ORIGINS, kept);
     }
 
     @Test

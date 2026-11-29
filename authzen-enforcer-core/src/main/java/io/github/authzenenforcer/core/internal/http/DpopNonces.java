@@ -1,10 +1,11 @@
 package io.github.authzenenforcer.core.internal.http;
 
 import java.net.URI;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 
 /**
@@ -12,9 +13,10 @@ import java.util.regex.Pattern;
  *
  * <p>A client talks to a handful of origins at most: the PDP and the hosts its metadata names. The
  * store still keeps at most {@link #MAX_ORIGINS}, so that metadata naming many hosts cannot grow
- * it; a nonce for another origin is then not kept, and the PDP asks for it again.
+ * it; beyond that, the origin used least recently loses its nonce, and its next request asks for it
+ * again.
  *
- * <p>Instances are thread-safe.
+ * <p>Instances are thread-safe. The lock guards only the map; no I/O runs under it.
  */
 final class DpopNonces {
 
@@ -26,7 +28,16 @@ final class DpopNonces {
     // RFC 9449 section 8.1: nonce = 1*NQCHAR
     private static final Pattern NONCE = Pattern.compile("[\\x21\\x23-\\x5B\\x5D-\\x7E]{1," + MAX_NONCE_LENGTH + "}");
 
-    private final Map<String, String> nonces = new ConcurrentHashMap<>();
+    private final ReentrantLock lock = new ReentrantLock();
+    // In access order, so that the eldest entry is the origin used least recently
+    private final Map<String, String> nonces = new LinkedHashMap<>(16, 0.75f, true) {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+            return size() > MAX_ORIGINS;
+        }
+    };
 
     /**
      * Returns the nonce for the origin of an endpoint.
@@ -35,7 +46,13 @@ final class DpopNonces {
      * @return the nonce, if the PDP supplied one
      */
     Optional<String> get(URI endpoint) {
-        return Optional.ofNullable(nonces.get(origin(endpoint)));
+        String origin = origin(endpoint);
+        lock.lock();
+        try {
+            return Optional.ofNullable(nonces.get(origin));
+        } finally {
+            lock.unlock();
+        }
     }
 
     /**
@@ -46,8 +63,11 @@ final class DpopNonces {
      */
     void put(URI endpoint, String nonce) {
         String origin = origin(endpoint);
-        if (nonces.size() < MAX_ORIGINS || nonces.containsKey(origin)) {
+        lock.lock();
+        try {
             nonces.put(origin, nonce);
+        } finally {
+            lock.unlock();
         }
     }
 
