@@ -26,6 +26,12 @@ the API.
   (`authzen.enforcer.resource.load-timeout`, 5 seconds) fails the request, and a fail-open policy
   never lets it through
   ([#124](https://github.com/authzenenforcer/authzen-enforcer/issues/124)).
+- Building blocks for DPoP (RFC 9449), which the client does not use yet: `DpopSigner.of(keyPair)`
+  signs with ES256, ES384, RS256 or PS256 (JWS `R || S` form for ECDSA, keys in an HSM supported),
+  `SignerDpopProofProvider` creates proofs from a signer, also without `ath` for the token request
+  that binds the token to the key, and `DpopProofProvider` lets an application create proofs with
+  a DPoP library of its own, synchronously or asynchronously
+  ([#130](https://github.com/authzenenforcer/authzen-enforcer/issues/130)).
 
 ## [0.5.0] - 2026-11-25
 
