@@ -70,7 +70,7 @@ class KeycloakDpopTest {
 
     // RFC 7638 from the key itself, not from the SDK's JWK: SHA-256 of the required members in
     // lexicographic order, without whitespace, with P-256 coordinates of 32 bytes
-    private static String thumbprint(ECPublicKey key) throws Exception {
+    static String thumbprint(ECPublicKey key) throws Exception {
         Base64.Encoder base64url = Base64.getUrlEncoder().withoutPadding();
         Map<String, String> required = new TreeMap<>();
         required.put("crv", "P-256");

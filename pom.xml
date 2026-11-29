@@ -72,6 +72,11 @@
         <testcontainers.version>2.0.5</testcontainers.version>
         <!-- The SLF4J API line of Testcontainers; a 2.x binding would not bind to it -->
         <slf4j-simple.version>1.7.36</slf4j-simple.version>
+        <!-- For the Spring Boot starter in the interop tests, the versions Spring Boot manages: AssertJ for
+             ApplicationContextRunner, whose contexts are AssertJ assert providers, and Jackson, which
+             Spring Security's token client needs to read token responses -->
+        <assertj.version>3.27.7</assertj.version>
+        <jackson.version>3.1.8</jackson.version>
 
         <!-- Plugins -->
         <maven-clean-plugin.version>3.5.0</maven-clean-plugin.version>

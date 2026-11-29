@@ -24,6 +24,7 @@ final class FakePdp implements AutoCloseable {
     private final List<Map<String, Object>> requests = new ArrayList<>();
     private final List<String> authorizations = new ArrayList<>();
     private final List<String> traceparents = new ArrayList<>();
+    private final List<String> proofs = new ArrayList<>();
     private Predicate<Map<String, Object>> decision = request -> true;
     private Predicate<String> authorized = authorization -> true;
     private int status = 200;
@@ -67,6 +68,11 @@ final class FakePdp implements AutoCloseable {
         return List.copyOf(authorizations);
     }
 
+    // The DPoP headers of the requests, null where a request had none
+    synchronized List<String> proofs() {
+        return new ArrayList<>(proofs);
+    }
+
     synchronized List<String> traceparents() {
         return List.copyOf(traceparents);
     }
@@ -83,6 +89,7 @@ final class FakePdp implements AutoCloseable {
         requests.clear();
         authorizations.clear();
         traceparents.clear();
+        proofs.clear();
         decision = request -> true;
         authorized = authorization -> true;
         status = 200;
@@ -100,6 +107,7 @@ final class FakePdp implements AutoCloseable {
             requests.add(request);
             authorizations.add(authorization);
             traceparents.add(exchange.getRequestHeaders().getFirst("traceparent"));
+            proofs.add(exchange.getRequestHeaders().getFirst("DPoP"));
             decided = decision.test(request);
             answer = authorized.test(authorization) ? status : 401;
             delay = delayMillis;

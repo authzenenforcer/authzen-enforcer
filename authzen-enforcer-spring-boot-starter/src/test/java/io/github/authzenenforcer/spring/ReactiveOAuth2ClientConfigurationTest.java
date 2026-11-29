@@ -2,6 +2,7 @@ package io.github.authzenenforcer.spring;
 
 import io.github.authzenenforcer.core.auth.AccessCredential;
 import io.github.authzenenforcer.core.auth.CredentialProvider;
+import io.github.authzenenforcer.core.auth.DpopSigner;
 import io.github.authzenenforcer.core.client.AuthZenClient;
 import io.github.authzenenforcer.core.model.Action;
 import io.github.authzenenforcer.core.model.EvaluationRequest;
@@ -104,6 +105,17 @@ class ReactiveOAuth2ClientConfigurationTest {
             AccessCredential credential = context.getBean(CredentialProvider.class).getCredential();
 
             assertEquals("from-the-application", ((AccessCredential.Bearer) credential).getToken());
+            assertEquals(0, tokens.requests().size());
+        });
+    }
+
+    @Test
+    void failsToStartWithADpopSignerUntilTheReactiveClientSupportsIt() {
+        tokens.tokenType("DPoP");
+
+        runner.withBean(DpopSigner.class, () -> DpopSigner.of(DpopProofs.newKeyPair())).run(context -> {
+            assertNotNull(context.getStartupFailure());
+            assertTrue(rootMessage(context.getStartupFailure()).contains("does not obtain DPoP-bound tokens yet"));
             assertEquals(0, tokens.requests().size());
         });
     }

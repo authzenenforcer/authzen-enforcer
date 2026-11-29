@@ -2,6 +2,9 @@ package io.github.authzenenforcer.spring;
 
 import io.github.authzenenforcer.core.auth.AccessCredential;
 import io.github.authzenenforcer.core.auth.CredentialProvider;
+import io.github.authzenenforcer.core.auth.DpopProofProvider;
+import io.github.authzenenforcer.core.auth.DpopSigner;
+import io.github.authzenenforcer.core.auth.SignerDpopProofProvider;
 import io.github.authzenenforcer.core.client.AuthZenClient;
 import io.github.authzenenforcer.core.model.Action;
 import io.github.authzenenforcer.core.model.EvaluationRequest;
@@ -21,12 +24,18 @@ import org.springframework.security.oauth2.client.endpoint.OAuth2ClientCredentia
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AccessTokenResponse;
 
+import java.security.KeyPair;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static io.github.authzenenforcer.spring.AutoConfigurationTest.rootMessage;
 import static io.github.authzenenforcer.spring.AutoConfigurationTest.warnings;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -187,6 +196,120 @@ class OAuth2ClientConfigurationTest {
                     assertNotNull(context.getStartupFailure());
                     assertTrue(rootMessage(context.getStartupFailure())
                             .contains("add spring-boot-starter-security-oauth2-client"));
+                });
+    }
+
+    @Test
+    void obtainsDpopBoundTokensWithTheProofsOfTheSignerBean() {
+        KeyPair keys = DpopProofs.newKeyPair();
+        tokens.tokenType("DPoP");
+
+        runner.withBean(DpopSigner.class, () -> DpopSigner.of(keys)).run(context -> {
+            assertNull(context.getStartupFailure());
+            assertInstanceOf(AccessCredential.Dpop.class, context.getBean(CredentialProvider.class).getCredential());
+
+            assertTrue(context.getBean(AuthZenClient.class).evaluate(request()).getDecision());
+
+            assertEquals(List.of("DPoP t1"), PDP.authorizations());
+            String tokenProof = tokens.requests().get(0).dpop();
+            String pdpProof = PDP.proofs().get(0);
+            assertTrue(DpopProofs.verifies(tokenProof, keys.getPublic()));
+            assertTrue(DpopProofs.verifies(pdpProof, keys.getPublic()));
+            Map<String, Object> claims = DpopProofs.claims(tokenProof);
+            assertEquals("POST", claims.get("htm"));
+            assertEquals(tokens.tokenUri(), claims.get("htu"));
+            // The token request has no token to hash yet
+            assertFalse(claims.containsKey("ath"));
+            assertFalse(claims.containsKey("nonce"));
+            assertNotNull(DpopProofs.claims(pdpProof).get("ath"));
+            assertEquals(DpopProofs.header(tokenProof).get("jwk"), DpopProofs.header(pdpProof).get("jwk"));
+            assertNotEquals(claims.get("jti"), DpopProofs.claims(pdpProof).get("jti"));
+            // The client authentication of the registration stays as it is
+            assertTrue(tokens.requests().get(0).authorization().startsWith("Basic "));
+        });
+    }
+
+    @Test
+    void obtainsDpopBoundTokensWithTheProofsOfTheProofProviderBean() {
+        KeyPair keys = DpopProofs.newKeyPair();
+        DpopProofProvider signed = SignerDpopProofProvider.of(DpopSigner.of(keys));
+        AtomicInteger proofs = new AtomicInteger();
+        DpopProofProvider own = parameters -> {
+            proofs.incrementAndGet();
+            return signed.proof(parameters);
+        };
+        tokens.tokenType("DPoP");
+
+        runner.withBean(DpopProofProvider.class, () -> own).run(context -> {
+            assertTrue(context.getBean(AuthZenClient.class).evaluate(request()).getDecision());
+
+            assertEquals(List.of("DPoP t1"), PDP.authorizations());
+            assertEquals(2, proofs.get());
+            assertTrue(DpopProofs.verifies(tokens.requests().get(0).dpop(), keys.getPublic()));
+        });
+    }
+
+    @Test
+    void refusesABearerTokenWhenTheTokenRequestCarriedAProof() {
+        runner.withBean(DpopSigner.class, () -> DpopSigner.of(DpopProofs.newKeyPair())).run(context -> {
+            IllegalStateException failure = assertThrows(IllegalStateException.class,
+                    () -> context.getBean(CredentialProvider.class).getCredential());
+
+            assertTrue(failure.getMessage().contains("issued a Bearer token; the token request carried a DPoP"
+                    + " proof, so only DPoP-bound tokens are accepted"));
+            assertThrows(RuntimeException.class, () -> context.getBean(AuthZenClient.class).evaluate(request()));
+            assertEquals(List.of(), PDP.authorizations());
+        });
+    }
+
+    @Test
+    void repeatsATokenRequestOnceWithTheNonceOfTheServerAndKeepsIt() {
+        tokens.tokenType("DPoP");
+        tokens.requireNonce("n-1");
+        PDP.authorize("DPoP t2"::equals);
+
+        runner.withBean(DpopSigner.class, () -> DpopSigner.of(DpopProofs.newKeyPair())).run(context -> {
+            assertTrue(context.getBean(AuthZenClient.class).evaluate(request()).getDecision());
+
+            // The PDP rejected t1, and the second token request sent the nonce at once
+            assertEquals(List.of("DPoP t1", "DPoP t2"), PDP.authorizations());
+            List<FakeTokenEndpoint.Request> requests = tokens.requests();
+            assertEquals(3, requests.size());
+            assertNull(DpopProofs.claims(requests.get(0).dpop()).get("nonce"));
+            assertEquals("n-1", DpopProofs.claims(requests.get(1).dpop()).get("nonce"));
+            assertEquals("n-1", DpopProofs.claims(requests.get(2).dpop()).get("nonce"));
+            assertNotEquals(DpopProofs.claims(requests.get(0).dpop()).get("jti"),
+                    DpopProofs.claims(requests.get(1).dpop()).get("jti"));
+        });
+    }
+
+    @Test
+    void failsToStartWithASignerAndAProofProviderBean() {
+        DpopSigner signer = DpopSigner.of(DpopProofs.newKeyPair());
+
+        runner.withBean(DpopSigner.class, () -> signer)
+                .withBean(DpopProofProvider.class, () -> SignerDpopProofProvider.of(signer))
+                .run(context -> {
+                    assertNotNull(context.getStartupFailure());
+                    assertTrue(rootMessage(context.getStartupFailure()).contains("Define a DpopSigner bean or a"
+                            + " DpopProofProvider bean"));
+                });
+    }
+
+    @Test
+    void failsToStartWithTheApplicationsTokenResponseClientAndDpop() {
+        OAuth2AccessTokenResponseClient<OAuth2ClientCredentialsGrantRequest> responseClient =
+                grant -> OAuth2AccessTokenResponse.withToken("from-the-application")
+                        .tokenType(OAuth2AccessToken.TokenType.DPOP)
+                        .expiresIn(300)
+                        .build();
+
+        runner.withBean(OAuth2AccessTokenResponseClient.class, () -> responseClient)
+                .withBean(DpopSigner.class, () -> DpopSigner.of(DpopProofs.newKeyPair()))
+                .run(context -> {
+                    assertNotNull(context.getStartupFailure());
+                    assertTrue(rootMessage(context.getStartupFailure()).contains("must be the starter's while a"
+                            + " DpopSigner or DpopProofProvider bean is defined"));
                 });
     }
 

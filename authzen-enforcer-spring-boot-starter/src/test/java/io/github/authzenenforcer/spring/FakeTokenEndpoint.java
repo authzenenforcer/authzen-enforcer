@@ -28,11 +28,18 @@ public final class FakeTokenEndpoint implements AutoCloseable {
     private long expiresIn = 300;
     private String tokenType = "Bearer";
     private int status = 200;
+    private String requiredNonce;
     private CountDownLatch entered;
     private CountDownLatch release;
 
-    /** A recorded token request. */
-    public record Request(String authorization, String body) {
+    /**
+     * A recorded token request.
+     *
+     * @param authorization the Authorization header
+     * @param body          the form body
+     * @param dpop          the DPoP header, or {@code null}
+     */
+    public record Request(String authorization, String body, String dpop) {
     }
 
     /** Starts the endpoint. */
@@ -85,6 +92,17 @@ public final class FakeTokenEndpoint implements AutoCloseable {
     }
 
     /**
+     * Requires a DPoP proof with this nonce from now on: a request without it is answered with
+     * {@code 400} and {@code error="use_dpop_nonce"}, and every response carries the nonce in a
+     * {@code DPoP-Nonce} header (RFC 9449 section 8).
+     *
+     * @param nonce the nonce, or {@code null} to require none
+     */
+    public synchronized void requireNonce(String nonce) {
+        this.requiredNonce = nonce;
+    }
+
+    /**
      * Holds the next requests until {@link #release()}.
      *
      * @return a latch counted down when a held request arrives
@@ -113,7 +131,8 @@ public final class FakeTokenEndpoint implements AutoCloseable {
         String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         CountDownLatch held;
         synchronized (this) {
-            requests.add(new Request(exchange.getRequestHeaders().getFirst("Authorization"), body));
+            requests.add(new Request(exchange.getRequestHeaders().getFirst("Authorization"), body,
+                    exchange.getRequestHeaders().getFirst("DPoP")));
             held = release;
             if (entered != null) {
                 entered.countDown();
@@ -128,12 +147,23 @@ public final class FakeTokenEndpoint implements AutoCloseable {
         }
         String answer;
         int answerStatus;
+        String nonce;
         synchronized (this) {
-            answerStatus = status;
-            answer = status == 200
-                    ? "{\"access_token\":\"t" + (++issued) + "\",\"token_type\":\"" + tokenType
-                            + "\",\"expires_in\":" + expiresIn + "}"
-                    : "{\"error\":\"invalid_client\"}";
+            nonce = requiredNonce;
+            String proof = exchange.getRequestHeaders().getFirst("DPoP");
+            if (nonce != null && (proof == null || !nonce.equals(DpopProofs.claims(proof).get("nonce")))) {
+                answerStatus = 400;
+                answer = "{\"error\":\"use_dpop_nonce\"}";
+            } else {
+                answerStatus = status;
+                answer = status == 200
+                        ? "{\"access_token\":\"t" + (++issued) + "\",\"token_type\":\"" + tokenType
+                                + "\",\"expires_in\":" + expiresIn + "}"
+                        : "{\"error\":\"invalid_client\"}";
+            }
+        }
+        if (nonce != null) {
+            exchange.getResponseHeaders().set("DPoP-Nonce", nonce);
         }
         byte[] bytes = answer.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json");
