@@ -155,7 +155,7 @@ class AuthZenClientDpopTest {
     }
 
     @Test
-    void repeatsWithTheNonceThePdpAsksFor() {
+    void repeatsWithTheNonceThePdpAsksFor() throws InterruptedException {
         List<AccessCredential> invalidated = new CopyOnWriteArrayList<>();
         AccessCredential credential = AccessCredential.dpop("token", signer);
         List<AttemptCompleted> attempts = new CopyOnWriteArrayList<>();
@@ -192,6 +192,12 @@ class AuthZenClientDpopTest {
         assertFalse(claims(requests.get(0)).containsKey("nonce"));
         assertEquals("nonce-1", claims(requests.get(1)).get("nonce"));
         assertEquals(List.of(), invalidated, "a nonce request is not a rejected token");
+        // Listeners get the events from a hand-off thread, after the call completed
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (attempts.size() < 2 && System.nanoTime() - deadline < 0) {
+            Thread.sleep(10);
+        }
+        assertEquals(2, attempts.size());
         assertEquals(AttemptCompleted.Next.USE_DPOP_NONCE, attempts.get(0).getNext());
         assertEquals(AttemptCompleted.Next.NONE, attempts.get(1).getNext());
     }
