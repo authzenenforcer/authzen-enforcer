@@ -19,7 +19,8 @@ public final class DpopProofParameters {
     private static final Pattern TOKEN = Pattern.compile("[!#$%&'*+\\-.^_`|~0-9A-Za-z]+");
     // RFC 9449 section 8.1: nonce = 1*NQCHAR
     private static final Pattern NONCE = Pattern.compile("[\\x21\\x23-\\x5B\\x5D-\\x7E]+");
-    private static final Pattern BASE64URL = Pattern.compile("[A-Za-z0-9_-]+");
+    // base64url of a SHA-256 hash: 32 bytes, 43 characters without padding
+    private static final Pattern SHA256_BASE64URL = Pattern.compile("[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]");
 
     private final String htm;
     private final URI htu;
@@ -136,7 +137,10 @@ public final class DpopProofParameters {
         }
 
         /**
-         * Sets the target URI. Its query and fragment are removed (RFC 9449 section 4.2).
+         * Sets the target URI. Its query and fragment are removed (RFC 9449 section 4.2), and
+         * non-ASCII characters are percent-encoded as in the request line. Scheme, host and port
+         * are kept as given; the PDP normalizes them before comparing (RFC 9449 section 4.3), so
+         * pass the URI the request is sent to.
          *
          * @param htu an absolute {@code https} or {@code http} URI without user info
          * @return this builder
@@ -152,7 +156,8 @@ public final class DpopProofParameters {
             if (htu.getRawUserInfo() != null) {
                 throw new IllegalArgumentException("htu must not contain user info");
             }
-            String text = htu.toString();
+            // The ASCII form, as the request line carries it; non-ASCII characters are percent-encoded
+            String text = htu.toASCIIString();
             int end = text.length();
             int query = text.indexOf('?');
             int fragment = text.indexOf('#');
@@ -162,7 +167,7 @@ public final class DpopProofParameters {
             if (fragment >= 0 && fragment < end) {
                 end = fragment;
             }
-            this.htu = end == text.length() ? htu : URI.create(text.substring(0, end));
+            this.htu = URI.create(text.substring(0, end));
             return this;
         }
 
@@ -172,11 +177,12 @@ public final class DpopProofParameters {
          * @param ath the base64url-encoded SHA-256 hash of the ASCII access token, or {@code null}
          *            for none
          * @return this builder
-         * @throws IllegalArgumentException if the value is not unpadded base64url
+         * @throws IllegalArgumentException if the value is not the unpadded base64url encoding of
+         *                                  a SHA-256 hash, 43 characters
          */
         public Builder ath(String ath) {
-            if (ath != null && !BASE64URL.matcher(ath).matches()) {
-                throw new IllegalArgumentException("ath must be unpadded base64url");
+            if (ath != null && !SHA256_BASE64URL.matcher(ath).matches()) {
+                throw new IllegalArgumentException("ath must be the unpadded base64url SHA-256 hash of the access token");
             }
             this.ath = ath;
             return this;

@@ -55,6 +55,27 @@ class DpopProofParametersTest {
         assertEquals(URI.create(expected), parameters.getHtu());
     }
 
+    @Test
+    void acceptsTheHashOfEveryToken() throws Exception {
+        java.security.MessageDigest sha256 = java.security.MessageDigest.getInstance("SHA-256");
+        for (int i = 0; i < 200; i++) {
+            String ath = java.util.Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(sha256.digest(("token-" + i).getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+
+            assertEquals(Optional.of(ath), DpopProofParameters.builder().ath(ath).htm("GET")
+                    .htu(URI.create("https://a.example")).build().getAth());
+        }
+    }
+
+    @Test
+    void encodesNonAsciiCharactersOfTheUri() throws Exception {
+        URI uri = new URI("https", "pdp.example.com", "/dökümanlar", "q=ü", null);
+
+        DpopProofParameters parameters = DpopProofParameters.builder().htm("GET").htu(uri).build();
+
+        assertEquals("https://pdp.example.com/d%C3%B6k%C3%BCmanlar", parameters.getHtu().toString());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"/relative", "ftp://pdp.example.com/a", "mailto:pdp@example.com",
             "https://user:secret@pdp.example.com/a"})
@@ -82,7 +103,11 @@ class DpopProofParametersTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "abc=", "a+b", "a/b"})
+    @ValueSource(strings = {"", "abc", "a+b", "a/b",
+            // one character short and one too many
+            "fUHyO2r2Z3DZ53EsNrWBb0xWXoaNy59IiKCAqksmQE", "fUHyO2r2Z3DZ53EsNrWBb0xWXoaNy59IiKCAqksmQEoA",
+            // padded, and a last character whose unused bits are set
+            "fUHyO2r2Z3DZ53EsNrWBb0xWXoaNy59IiKCAqksmQEo=", "fUHyO2r2Z3DZ53EsNrWBb0xWXoaNy59IiKCAqksmQEp"})
     void rejectsInvalidAth(String ath) {
         DpopProofParameters.Builder builder = DpopProofParameters.builder();
 
@@ -119,7 +144,7 @@ class DpopProofParametersTest {
         DpopProofParameters parameters = DpopProofParameters.builder()
                 .htm("POST")
                 .htu(URI.create("https://pdp.example.com/e"))
-                .ath("abc")
+                .ath("fUHyO2r2Z3DZ53EsNrWBb0xWXoaNy59IiKCAqksmQEo")
                 .nonce("secret-nonce")
                 .build();
 
