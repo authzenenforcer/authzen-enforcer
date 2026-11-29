@@ -39,7 +39,10 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -469,6 +472,38 @@ class AuthZenClientDpopTest {
 
         assertEquals("DPoP proof provider supplied no proof within the request timeout of 200 ms", e.getMessage());
         assertEquals(0, pdp.requests().size());
+    }
+
+    @Test
+    void sendsNoProofThatArrivesAfterTheCallerCancelled() throws Exception {
+        CompletableFuture<String> pending = new CompletableFuture<>();
+        CountDownLatch asked = new CountDownLatch(1);
+        AccessCredential credential = AccessCredential.dpop("token", new DpopProofProvider() {
+            @Override
+            public String proof(io.github.authzenenforcer.core.auth.DpopProofParameters parameters) {
+                throw new AssertionError("not used");
+            }
+
+            @Override
+            public java.util.concurrent.CompletionStage<String> proofAsync(
+                    io.github.authzenenforcer.core.auth.DpopProofParameters parameters) {
+                asked.countDown();
+                return pending;
+            }
+        });
+        String validProof = io.github.authzenenforcer.core.auth.SignerDpopProofProvider.of(signer).proof(
+                io.github.authzenenforcer.core.auth.DpopProofParameters.builder()
+                        .htm("POST").htu(java.net.URI.create(pdp.url() + "/access/v1/evaluation")).build());
+        AuthZenClient client = client(() -> credential);
+
+        CompletableFuture<?> call = client.evaluateAsync(REQUEST).toCompletableFuture();
+        assertTrue(asked.await(5, TimeUnit.SECONDS));
+        assertTrue(call.cancel(true));
+        pending.complete(validProof);
+
+        assertThrows(CancellationException.class, call::join);
+        Thread.sleep(200);
+        assertEquals(0, pdp.requests().size(), "a proof that arrives after the cancel must not be sent");
     }
 
     @Test

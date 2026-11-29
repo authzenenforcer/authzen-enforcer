@@ -155,7 +155,9 @@ P-384, and RS256 for an RSA key of at least 2048 bits; `DpopSigner.of(keyPair, "
 PS256. The private key may stay in an HSM, as long as a JDK provider can sign with it. To sign with
 a key management service, implement `DpopSigner` and override `signAsync`, or implement
 `DpopProofProvider` to create proofs with a DPoP library of your own; `proofAsync` keeps the
-request from blocking a thread while the proof is signed.
+request from blocking a thread while the proof is signed. The client never cancels the stage it
+gets: when the request is cancelled or times out first, the signing goes on and its result is
+discarded, so give a remote signing call a timeout of its own.
 
 For every HTTP exchange, retries included, the client asks for a new proof for its method, its
 exact URI and the hash of the token, and sends `Authorization: DPoP <token>` with the proof in the
