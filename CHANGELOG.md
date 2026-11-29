@@ -26,12 +26,26 @@ the API.
   (`authzen.enforcer.resource.load-timeout`, 5 seconds) fails the request, and a fail-open policy
   never lets it through
   ([#124](https://github.com/authzenenforcer/authzen-enforcer/issues/124)).
-- Building blocks for DPoP (RFC 9449), which the client does not use yet: `DpopSigner.of(keyPair)`
+- Building blocks for DPoP (RFC 9449): `DpopSigner.of(keyPair)`
   signs with ES256, ES384, RS256 or PS256 (JWS `R || S` form for ECDSA, keys in an HSM supported),
   `SignerDpopProofProvider` creates proofs from a signer, also without `ath` for the token request
   that binds the token to the key, and `DpopProofProvider` lets an application create proofs with
   a DPoP library of its own, synchronously or asynchronously
   ([#130](https://github.com/authzenenforcer/authzen-enforcer/issues/130)).
+- The client presents DPoP-bound tokens: `AccessCredential.dpop(token, signer)` or
+  `AccessCredential.dpop(token, proofProvider)` sends `Authorization: DPoP <token>` with a new proof
+  for every exchange, retries included. It keeps the PDP's `DPoP-Nonce` per origin and repeats a
+  request that the PDP answers with `401` and `error="use_dpop_nonce"`, but only for a valid new
+  nonce of at most 1024 characters, at most twice and without invalidating the token. A request
+  takes at most four exchanges for authentication besides the retries of `maxRetries`. Attempt
+  events report such a repetition as `USE_DPOP_NONCE`
+  ([#132](https://github.com/authzenenforcer/authzen-enforcer/issues/132)).
+
+### Changed
+
+- The repetition with a fresh credential after a `401` no longer starts once the request timeout
+  has passed since the first attempt, like retries; the request then fails with the `401`
+  ([#132](https://github.com/authzenenforcer/authzen-enforcer/issues/132)).
 
 ## [0.5.0] - 2026-11-25
 

@@ -14,7 +14,7 @@
     <packaging>jar</packaging>
 
     <name>authzen-enforcer-core</name>
-    <description>Zero-dependency AuthZEN PDP client for Java 17+, with Bearer authentication; DPoP is planned.</description>
+    <description>Zero-dependency AuthZEN PDP client for Java 17+, with Bearer and DPoP authentication.</description>
 
     <properties>
         <!-- The interop tests run against core: their aggregate report adds to core's own coverage.

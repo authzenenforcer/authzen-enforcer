@@ -33,8 +33,9 @@ until it returns. If the token source is asynchronous, write an
 [asynchronous provider](#asynchronous-providers) instead.
 
 If the PDP answers `401`, the client calls `invalidate(rejected)` on the provider and repeats the
-request once with a fresh credential. Concurrent requests may report the same rejected credential,
-so a provider should only drop its token if `rejected` is still the current one.
+request once with a fresh credential, unless the request timeout has passed since the first
+attempt. Concurrent requests may report the same rejected credential, so a provider should only
+drop its token if `rejected` is still the current one.
 
 A provider for the client credentials grant could look like this, where `CachedToken` and
 `fetchToken()` are your own code that calls the token endpoint of your authorization server. Only
@@ -134,4 +135,53 @@ unencrypted. Metadata that lists an `http` endpoint for an `https` PDP is reject
 
 ## DPoP
 
-DPoP-bound tokens (RFC 9449) are planned. Only bearer tokens are supported today.
+A DPoP-bound token (RFC 9449) is bound to a key, and every request carries a new proof that the
+PEP holds that key, so a stolen token alone is useless. The provider supplies the token together
+with what creates the proofs:
+
+```java
+DpopSigner signer = DpopSigner.of(keyPair);
+AccessCredential credential = AccessCredential.dpop(token, signer);
+```
+
+The token and the signer always come together. Your authorization server binds the token to the
+key when it issues it, so obtain the token with a proof of the same key. `SignerDpopProofProvider`
+creates such a proof for the token request as well: build `DpopProofParameters` with `htm`, `htu`
+and the server's nonce, without `ath`. Create the credential once per token and reuse it until the
+token is replaced; when you rotate the key, obtain a new token and supply both together.
+
+`DpopSigner.of(keyPair)` signs with ES256 for an EC key on P-256 (the usual choice), ES384 for
+P-384, and RS256 for an RSA key of at least 2048 bits; `DpopSigner.of(keyPair, "PS256")` chooses
+PS256. The private key may stay in an HSM, as long as a JDK provider can sign with it. To sign with
+a key management service, implement `DpopSigner` and override `signAsync`, or implement
+`DpopProofProvider` to create proofs with a DPoP library of your own; `proofAsync` keeps the
+request from blocking a thread while the proof is signed.
+
+For every HTTP exchange, retries included, the client asks for a new proof for its method, its
+exact URI and the hash of the token, and sends `Authorization: DPoP <token>` with the proof in the
+`DPoP` header. The time the proof takes counts toward the request timeout. A proof that cannot be
+created, or that is not a compact JWS, fails the request with a `DpopException` before anything is
+sent. The metadata request carries no credentials and no proof.
+
+### Nonces
+
+A PDP may require a nonce of its own in every proof (RFC 9449 section 9). The client keeps the
+nonce from the `DPoP-Nonce` header of every response, one per PDP origin, and puts it into the next
+proof. When the PDP answers `401` with `WWW-Authenticate: DPoP error="use_dpop_nonce"`, the client
+repeats the request with the new nonce, without calling `invalidate`, since the token was not
+rejected. It repeats only when the response carries a valid nonce that differs from the one it
+sent:
+
+- A missing or invalid nonce, or one longer than 1024 characters, fails the request.
+- The same nonce again fails the request: the PDP rejected what it asked for.
+- A request is repeated for a nonce at most twice: once, and once more if the nonce changed in
+  between.
+
+Together with the repetition after a rejected token, a request takes at most four exchanges for
+authentication: the first, two for nonces and one with a fresh token. Transient failures are
+retried separately, up to `maxRetries` (see [Resilience](resilience.md#retries)), so a request
+makes at most `4 + maxRetries` exchanges. No repetition of either kind starts once the request
+timeout has passed since the first attempt.
+
+A nonce your authorization server requires for the token request is up to your provider, since the
+SDK never talks to it; its `400` with `error="use_dpop_nonce"` carries the nonce in the same header.

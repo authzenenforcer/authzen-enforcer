@@ -1,11 +1,13 @@
 package io.github.authzenenforcer.core.internal.http;
 
 import io.github.authzenenforcer.core.AuthZenException;
+import io.github.authzenenforcer.core.DpopException;
 import io.github.authzenenforcer.core.PdpAuthenticationException;
 import io.github.authzenenforcer.core.PdpCommunicationException;
 import io.github.authzenenforcer.core.PdpProtocolException;
 import io.github.authzenenforcer.core.auth.AccessCredential;
 import io.github.authzenenforcer.core.auth.CredentialProvider;
+import io.github.authzenenforcer.core.auth.DpopProofParameters;
 import io.github.authzenenforcer.core.event.AttemptCompleted;
 import io.github.authzenenforcer.core.event.TraceContext;
 import io.github.authzenenforcer.core.internal.event.CallTrace;
@@ -25,9 +27,12 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -39,6 +44,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * Sends AuthZEN requests to the PDP and turns every failure into an {@link AuthZenException}.
@@ -68,6 +74,19 @@ public final class PdpTransport {
     // Longer timeouts would overflow the deadline arithmetic; they are treated as this one, about 146 years
     private static final Duration MAX_TIMEOUT = Duration.ofNanos(Long.MAX_VALUE / 2);
 
+    /** The header with the DPoP proof (RFC 9449 section 4.1). */
+    static final String DPOP_HEADER = "DPoP";
+
+    /** The header with the PDP's next DPoP nonce (RFC 9449 section 8.1). */
+    static final String DPOP_NONCE_HEADER = "DPoP-Nonce";
+
+    /** How often a request is repeated for a new DPoP nonce; once, and once more if it rotated. */
+    static final int MAX_NONCE_REPEATS = 2;
+
+    // A compact JWS of three base64url parts; it also stops header injection
+    private static final Pattern COMPACT_JWS = Pattern.compile("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
+    private static final int MAX_PROOF_LENGTH = 16 * 1024;
+
     private static final System.Logger LOGGER = System.getLogger(PdpTransport.class.getName());
     private static final String JSON = "application/json";
     private static final String USER_AGENT = userAgent();
@@ -78,6 +97,7 @@ public final class PdpTransport {
     private final Duration requestTimeout;
     private final long requestTimeoutNanos;
     private final CredentialWaits credentialWaits = new CredentialWaits();
+    private final DpopNonces nonces = new DpopNonces();
     private final RetryPolicy retryPolicy;
 
     /**
@@ -123,7 +143,7 @@ public final class PdpTransport {
             return CompletableFuture.failedFuture(new AuthZenException("JSON codec returned no text for the request"));
         }
         trace.requestBytes(json.length());
-        return send(new Call(endpoint, false, json, System.nanoTime(), trace, cancellation), 0, false);
+        return send(new Call(endpoint, false, json, System.nanoTime(), trace, cancellation), Repeats.NONE);
     }
 
     /**
@@ -143,11 +163,11 @@ public final class PdpTransport {
      * @return a future completed with the document, or exceptionally with an {@link AuthZenException}
      */
     public CompletableFuture<Document> get(URI endpoint, CallTrace trace) {
-        return send(new Call(endpoint, true, null, System.nanoTime(), trace, new Cancellation()), 0, false)
+        return send(new Call(endpoint, true, null, System.nanoTime(), trace, new Cancellation()), Repeats.NONE)
                 .thenApply(Document.class::cast);
     }
 
-    private CompletableFuture<Object> send(Call call, int retries, boolean refreshed) {
+    private CompletableFuture<Object> send(Call call, Repeats repeats) {
         // Neither a retry nor the repeat after a 401 starts once the caller cancelled
         if (call.cancellation.isCancelled()) {
             return CompletableFuture.failedFuture(cancelled());
@@ -162,10 +182,12 @@ public final class PdpTransport {
         } catch (AuthZenException e) {
             return CompletableFuture.failedFuture(e);
         }
-        return credential.thenCompose(current -> send(call, retries, refreshed, exchange, current, deadline));
+        return credential
+                .thenCompose(current -> withProof(call, exchange, current, deadline))
+                .thenCompose(current -> send(call, repeats, exchange, current, deadline));
     }
 
-    private CompletableFuture<Object> send(Call call, int retries, boolean refreshed, Exchange exchange,
+    private CompletableFuture<Object> send(Call call, Repeats repeats, Exchange exchange,
             AccessCredential credential, long deadline) {
         Duration timeout = Duration.ofNanos(deadline - System.nanoTime());
         if (timeout.isZero() || timeout.isNegative()) {
@@ -215,10 +237,10 @@ public final class PdpTransport {
                             // Completed on the JDK's single delay thread, which every timeout in the
                             // JVM shares; whatever follows, the caller's code included, runs elsewhere
                             return CompletableFuture.supplyAsync(
-                                    () -> afterError(call, retries, refreshed, exchange, attempt, cause))
+                                    () -> afterError(call, repeats, exchange, attempt, cause))
                                     .thenCompose(Function.identity());
                         }
-                        return afterError(call, retries, refreshed, exchange, attempt, cause);
+                        return afterError(call, repeats, exchange, attempt, cause);
                     }
                     LOGGER.log(Level.DEBUG, () -> "PDP request " + exchange.requestId + " to " + exchange.endpoint
                             + " returned HTTP " + response.statusCode() + " in " + elapsed.toMillis() + " ms");
@@ -227,44 +249,92 @@ public final class PdpTransport {
                     }
                     byte[] body = response.body();
                     call.trace.responseBytes(body != null ? body.length : 0);
-                    return onResponse(call, retries, refreshed, exchange, credential, response, attempt);
+                    return onResponse(call, repeats, exchange, credential, response, attempt);
                 })
                 .thenCompose(Function.identity());
     }
 
-    private CompletableFuture<Object> afterError(Call call, int retries, boolean refreshed, Exchange exchange,
+    private CompletableFuture<Object> afterError(Call call, Repeats repeats, Exchange exchange,
             AttemptCompleted.Builder attempt, Throwable cause) {
         if (call.cancellation.isCancelled()) {
             record(call, attempt, builder -> builder.failure(cause), Optional.empty());
             return CompletableFuture.failedFuture(cancelled());
         }
-        Optional<Duration> delay = retryPolicy.afterError(retries, call.elapsed(), cause);
+        Optional<Duration> delay = retryPolicy.afterError(repeats.retries(), call.elapsed(), cause);
         record(call, attempt, builder -> builder.failure(cause), delay);
         return delay
-                .map(wait -> retry(call, retries, refreshed, wait, exchange, cause.toString()))
+                .map(wait -> retry(call, repeats, wait, exchange, cause.toString()))
                 .orElseGet(() -> CompletableFuture.failedFuture(transportFailure(exchange, cause)));
     }
 
-    private CompletableFuture<Object> onResponse(Call call, int retries, boolean refreshed, Exchange exchange,
+    private CompletableFuture<Object> onResponse(Call call, Repeats repeats, Exchange exchange,
             AccessCredential credential, HttpResponse<byte[]> response, AttemptCompleted.Builder attempt) {
-        if (response.statusCode() == 401 && credential != null && !refreshed) {
-            LOGGER.log(Level.DEBUG, () -> "PDP request " + exchange.requestId
-                    + " was rejected with HTTP 401; refreshing the credential and retrying once");
-            try {
-                credentials.invalidate(credential);
-            } catch (RuntimeException e) {
-                record(call, attempt, builder -> builder, Optional.empty());
-                return CompletableFuture.failedFuture(
-                        new AuthZenException("Credential provider failed to invalidate the credential", e));
-            }
-            record(call, attempt, AttemptCompleted.Builder::refreshCredential, Optional.empty());
-            return send(call, retries, true);
+        Optional<String> nonce = Optional.empty();
+        if (credential instanceof AccessCredential.Dpop) {
+            // Every response may carry the next nonce, an error response as well (RFC 9449 section 9)
+            nonce = response.headers().firstValue(DPOP_NONCE_HEADER).flatMap(DpopNonces::valid);
+            nonce.ifPresent(value -> nonces.put(exchange.endpoint, value));
         }
-        Optional<Duration> delay = retryPolicy.afterResponse(retries, call.elapsed(), response);
+        if (response.statusCode() == 401 && credential != null) {
+            return afterUnauthorized(call, repeats, exchange, credential, response, attempt, nonce);
+        }
+        Optional<Duration> delay = retryPolicy.afterResponse(repeats.retries(), call.elapsed(), response);
         record(call, attempt, builder -> builder, delay);
         if (delay.isPresent()) {
-            return retry(call, retries, refreshed, delay.get(), exchange, "HTTP " + response.statusCode());
+            return retry(call, repeats, delay.get(), exchange, "HTTP " + response.statusCode());
         }
+        return handled(exchange, response);
+    }
+
+    // A 401 is repeated at most twice for a new DPoP nonce and once with a refreshed credential, so
+    // that a call makes at most four exchanges for authentication, and only within the retry budget
+    private CompletableFuture<Object> afterUnauthorized(Call call, Repeats repeats, Exchange exchange,
+            AccessCredential credential, HttpResponse<byte[]> response, AttemptCompleted.Builder attempt,
+            Optional<String> nonce) {
+        boolean withinBudget = retryPolicy.isWithinBudget(call.elapsed());
+        if (credential instanceof AccessCredential.Dpop
+                && Challenges.hasError(response.headers().allValues("WWW-Authenticate"), "DPoP", "use_dpop_nonce")) {
+            boolean repeat = nonce.isPresent() && !nonce.equals(exchange.nonce)
+                    && repeats.nonceRepeats() < MAX_NONCE_REPEATS && withinBudget;
+            record(call, attempt, builder -> repeat ? builder.useDpopNonce() : builder, Optional.empty());
+            if (nonce.isEmpty()) {
+                return CompletableFuture.failedFuture(new PdpAuthenticationException(
+                        "PDP asked for a DPoP nonce without supplying a valid one" + exchange.suffix(), 401));
+            }
+            // Repeating with the nonce just sent would ask the same question again
+            if (nonce.equals(exchange.nonce)) {
+                return CompletableFuture.failedFuture(new PdpAuthenticationException(
+                        "PDP rejected the DPoP nonce it supplied itself" + exchange.suffix(), 401));
+            }
+            if (repeats.nonceRepeats() >= MAX_NONCE_REPEATS) {
+                return CompletableFuture.failedFuture(new PdpAuthenticationException(
+                        "PDP kept asking for new DPoP nonces" + exchange.suffix(), 401));
+            }
+            if (!withinBudget) {
+                return handled(exchange, response);
+            }
+            LOGGER.log(Level.DEBUG, () -> "PDP request " + exchange.requestId
+                    + " asked for a DPoP nonce; repeating with the new one");
+            return send(call, repeats.withNonce());
+        }
+        if (repeats.refreshed() || !withinBudget) {
+            record(call, attempt, builder -> builder, Optional.empty());
+            return handled(exchange, response);
+        }
+        LOGGER.log(Level.DEBUG, () -> "PDP request " + exchange.requestId
+                + " was rejected with HTTP 401; refreshing the credential and retrying once");
+        try {
+            credentials.invalidate(credential);
+        } catch (RuntimeException e) {
+            record(call, attempt, builder -> builder, Optional.empty());
+            return CompletableFuture.failedFuture(
+                    new AuthZenException("Credential provider failed to invalidate the credential", e));
+        }
+        record(call, attempt, AttemptCompleted.Builder::refreshCredential, Optional.empty());
+        return send(call, repeats.withRefresh());
+    }
+
+    private CompletableFuture<Object> handled(Exchange exchange, HttpResponse<byte[]> response) {
         try {
             return CompletableFuture.completedFuture(handle(exchange, response));
         } catch (AuthZenException e) {
@@ -283,13 +353,96 @@ public final class PdpTransport {
         call.trace.attempt(completed);
     }
 
-    private CompletableFuture<Object> retry(Call call, int retries, boolean refreshed, Duration delay,
+    private CompletableFuture<Object> retry(Call call, Repeats repeats, Duration delay,
             Exchange exchange, String reason) {
         LOGGER.log(Level.DEBUG, () -> "Repeating PDP request " + exchange.requestId + " after " + reason
-                + " in " + delay.toMillis() + " ms (retry " + (retries + 1) + ")");
+                + " in " + delay.toMillis() + " ms (retry " + (repeats.retries() + 1) + ")");
         Executor delayed = CompletableFuture.delayedExecutor(delay.toMillis(), TimeUnit.MILLISECONDS);
         return call.cancellation.track(CompletableFuture.supplyAsync(() -> null, delayed))
-                .thenCompose(ignored -> send(call, retries + 1, refreshed));
+                .thenCompose(ignored -> send(call, repeats.withRetry()));
+    }
+
+    // Creates the proof of a DPoP credential for this exchange: its method and exact URI, the hash
+    // of the token and the PDP's current nonce. The time it takes counts toward the request timeout
+    private CompletableFuture<AccessCredential> withProof(Call call, Exchange exchange, AccessCredential credential,
+            long deadline) {
+        if (!(credential instanceof AccessCredential.Dpop dpop)) {
+            return CompletableFuture.completedFuture(credential);
+        }
+        if (call.cancellation.isCancelled()) {
+            return CompletableFuture.failedFuture(cancelled());
+        }
+        exchange.nonce = nonces.get(exchange.endpoint);
+        CompletionStage<String> stage;
+        try {
+            DpopProofParameters parameters = DpopProofParameters.builder()
+                    .htm(exchange.method())
+                    .htu(exchange.endpoint)
+                    .ath(tokenHash(dpop.getToken()))
+                    .nonce(exchange.nonce.orElse(null))
+                    .build();
+            stage = dpop.getProofProvider().proofAsync(parameters);
+        } catch (RuntimeException e) {
+            return CompletableFuture.failedFuture(proofFailure(e));
+        }
+        if (stage == null) {
+            return CompletableFuture.failedFuture(new DpopException("DPoP proof provider returned no proof"));
+        }
+        CompletableFuture<String> proof = new CompletableFuture<>();
+        stage.whenComplete((value, error) -> {
+            if (error != null) {
+                proof.completeExceptionally(error);
+            } else {
+                proof.complete(value);
+            }
+        });
+        if (!proof.isDone()) {
+            call.cancellation.track(proof).orTimeout(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+        }
+        return proof.handle((value, error) -> proved(call, exchange, credential, value, error, deadline))
+                .thenCompose(Function.identity());
+    }
+
+    private CompletableFuture<AccessCredential> proved(Call call, Exchange exchange, AccessCredential credential,
+            String value, Throwable error, long deadline) {
+        if (error != null) {
+            Throwable cause = unwrap(error);
+            if (cause instanceof TimeoutException && System.nanoTime() - deadline >= 0) {
+                // Leaves the JDK's single delay thread, as for the credential, also if the caller
+                // cancelled meanwhile
+                return CompletableFuture.supplyAsync(() -> {
+                    throw new CompletionException(call.cancellation.isCancelled() ? cancelled() : new DpopException(
+                            "DPoP proof provider supplied no proof within the request timeout of "
+                                    + Duration.ofNanos(requestTimeoutNanos).toMillis() + " ms"));
+                });
+            }
+            if (call.cancellation.isCancelled()) {
+                return CompletableFuture.failedFuture(cancelled());
+            }
+            return CompletableFuture.failedFuture(proofFailure(cause));
+        }
+        if (value == null || value.length() > MAX_PROOF_LENGTH || !COMPACT_JWS.matcher(value).matches()) {
+            // The proof itself is never shown
+            return CompletableFuture.failedFuture(new DpopException("DPoP proof provider returned no compact JWS"));
+        }
+        exchange.proof = value;
+        return CompletableFuture.completedFuture(credential);
+    }
+
+    private static DpopException proofFailure(Throwable cause) {
+        return cause instanceof DpopException dpop ? dpop
+                : new DpopException("DPoP proof provider failed to create a proof", cause);
+    }
+
+    // RFC 9449 section 4.2: base64url of the SHA-256 hash of the ASCII access token
+    private static String tokenHash(String token) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.US_ASCII));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
+        } catch (NoSuchAlgorithmException e) {
+            // Every Java platform must support SHA-256
+            throw new IllegalStateException(e);
+        }
     }
 
     private CompletableFuture<AccessCredential> currentCredential(Call call, long deadline) {
@@ -450,6 +603,24 @@ public final class PdpTransport {
         }
     }
 
+    /** How often a call was repeated so far, for each reason. */
+    private record Repeats(int retries, boolean refreshed, int nonceRepeats) {
+
+        static final Repeats NONE = new Repeats(0, false, 0);
+
+        Repeats withRetry() {
+            return new Repeats(retries + 1, refreshed, nonceRepeats);
+        }
+
+        Repeats withRefresh() {
+            return new Repeats(retries, true, nonceRepeats);
+        }
+
+        Repeats withNonce() {
+            return new Repeats(retries, refreshed, nonceRepeats + 1);
+        }
+    }
+
     /** A single HTTP exchange with the PDP. */
     private final class Exchange {
 
@@ -457,6 +628,9 @@ public final class PdpTransport {
         private final boolean get;
         private final String json;
         private final String requestId;
+        // Set before the request is built, from the thread that builds it
+        private Optional<String> nonce = Optional.empty();
+        private String proof;
 
         Exchange(URI endpoint, boolean get, String json, String requestId) {
             this.endpoint = endpoint;
@@ -487,6 +661,9 @@ public final class PdpTransport {
             }
             if (credential instanceof AccessCredential.Bearer bearer) {
                 builder.header("Authorization", "Bearer " + bearer.getToken());
+            } else if (credential instanceof AccessCredential.Dpop dpop) {
+                builder.header("Authorization", "DPoP " + dpop.getToken())
+                        .header(DPOP_HEADER, proof);
             }
             if (trace != null) {
                 builder.header(TRACEPARENT_HEADER, trace.getTraceparent());

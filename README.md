@@ -35,8 +35,7 @@ which are tested against a fake PDP.
 - **Full AuthZEN API surface:** Access Evaluation, Access Evaluations (batch), and the Subject,
   Resource and Action Search APIs.
 - **Bearer and DPoP (RFC 9449)** authentication towards the PDP. The SDK never contacts an
-  authorization server. You supply the token, plus the signing key for DPoP. Bearer is available;
-  DPoP is planned.
+  authorization server. You supply the token, plus the signing key for DPoP.
 - **Fail-closed by default.** Any error results in a deny.
 - **Framework integrations:** a Spring Boot starter (a preview for Spring MVC and WebFlux) and a Quarkus
   extension (planned), both with a `@CheckPermission` annotation that can infer the action and
@@ -125,7 +124,7 @@ Security's OAuth 2.0 client, and configures metrics, traces and an opt-in health
 
 | Artifact | Java | Status | Description | Examples |
 |---|---|---|---|---|
-| `authzen-enforcer-core` | 17+ | Available | PDP client, model, Bearer, enforcement of HTTP requests. No dependencies. DPoP is planned. | [plain-java](https://github.com/authzenenforcer/authzen-enforcer-examples/tree/main/plain-java) |
+| `authzen-enforcer-core` | 17+ | Available | PDP client, model, Bearer and DPoP, enforcement of HTTP requests. No dependencies. | [plain-java](https://github.com/authzenenforcer/authzen-enforcer-examples/tree/main/plain-java) |
 | `authzen-enforcer-spring-boot-starter` | 17+ | Preview | Spring Boot 4 auto-configuration and `@CheckPermission` for Spring MVC and Spring WebFlux | [spring-boot-mvc](https://github.com/authzenenforcer/authzen-enforcer-examples/tree/main/spring-boot-mvc), [spring-boot-webflux](https://github.com/authzenenforcer/authzen-enforcer-examples/tree/main/spring-boot-webflux) |
 | `authzen-enforcer-quarkus` | 17+ | Planned | Quarkus 3 extension | – |
 | `authzen-enforcer-micrometer` | 17+ | Available | Micrometer metrics for the client | [plain-java](https://github.com/authzenenforcer/authzen-enforcer-examples/blob/main/plain-java/README.md#metrics), [spring-boot-mvc](https://github.com/authzenenforcer/authzen-enforcer-examples/blob/main/spring-boot-mvc/README.md#metrics-and-health), [spring-boot-webflux](https://github.com/authzenenforcer/authzen-enforcer-examples/blob/main/spring-boot-webflux/README.md#metrics-and-health) |
