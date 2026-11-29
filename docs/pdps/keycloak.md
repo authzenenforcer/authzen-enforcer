@@ -35,8 +35,8 @@ DpopSigner signer = DpopSigner.of(keyPair);
 AccessCredential credential = AccessCredential.dpop(token, signer);
 ```
 
-The interop tests check this against the Keycloak version above: a bound token gets the same
-decisions as a bearer token, and Keycloak answers `401` when the bound token is presented as a
+The interop tests check this against the Keycloak version above: for the cases they check, a bound
+token gets the same decisions as a bearer token, and Keycloak answers `401` when the bound token is presented as a
 bearer token or with a proof of another key. `DpopClientCredentialsProvider` in the interop tests
 obtains such a token. Keycloak does not ask for a nonce on the AuthZEN API, so the client's nonce
 handling is tested against a stand-in PDP only.

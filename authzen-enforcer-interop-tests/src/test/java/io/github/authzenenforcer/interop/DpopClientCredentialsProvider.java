@@ -19,11 +19,13 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.PublicKey;
 import java.security.spec.ECGenParameterSpec;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Obtains DPoP-bound PEP tokens with the OAuth 2.0 client credentials grant, as an application
@@ -31,7 +33,9 @@ import java.util.Optional;
  * the token to that key (RFC 9449 section 5).
  *
  * <p>Lives in the tests on purpose: the SDK never talks to the authorization server. The same proof
- * provider signs the token request and, through the credential, every request to the PDP.
+ * provider signs the token request and, through the credential, every request to the PDP. Like the
+ * provider in docs/credentials.md, it lets one caller refresh at a time with a {@link ReentrantLock},
+ * which does not pin a virtual thread.
  */
 final class DpopClientCredentialsProvider implements CredentialProvider {
 
@@ -41,8 +45,10 @@ final class DpopClientCredentialsProvider implements CredentialProvider {
     private final URI tokenEndpoint;
     private final String clientId;
     private final String clientSecret;
+    private final PublicKey publicKey;
     private final DpopSigner signer;
     private final DpopProofProvider proofs;
+    private final ReentrantLock lock = new ReentrantLock();
 
     private AccessCredential current;
     private Instant expiresAt = Instant.MIN;
@@ -53,6 +59,7 @@ final class DpopClientCredentialsProvider implements CredentialProvider {
         this.tokenEndpoint = tokenEndpoint;
         this.clientId = clientId;
         this.clientSecret = clientSecret;
+        this.publicKey = keyPair.getPublic();
         this.signer = DpopSigner.of(keyPair);
         this.proofs = SignerDpopProofProvider.of(signer);
     }
@@ -76,30 +83,55 @@ final class DpopClientCredentialsProvider implements CredentialProvider {
         return signer;
     }
 
+    /** The public key the token is bound to, read from the key pair rather than from the signer. */
+    PublicKey publicKey() {
+        return publicKey;
+    }
+
     /** The token type of the last token response, {@code DPoP} for a bound token. */
-    synchronized String tokenType() {
-        getCredential();
-        return tokenType;
-    }
-
-    /** The last access token itself, for tests that present it otherwise. */
-    synchronized String token() {
-        getCredential();
-        return token;
-    }
-
-    @Override
-    public synchronized AccessCredential getCredential() {
-        if (current == null || Instant.now().isAfter(expiresAt.minus(EXPIRY_MARGIN))) {
-            fetch();
+    String tokenType() {
+        lock.lock();
+        try {
+            getCredential();
+            return tokenType;
+        } finally {
+            lock.unlock();
         }
-        return current;
+    }
+
+    /** The current access token itself, for tests that present it otherwise. */
+    String token() {
+        lock.lock();
+        try {
+            getCredential();
+            return token;
+        } finally {
+            lock.unlock();
+        }
     }
 
     @Override
-    public synchronized void invalidate(AccessCredential rejected) {
-        if (rejected == current) {
-            current = null;
+    public AccessCredential getCredential() {
+        lock.lock();
+        try {
+            if (current == null || Instant.now().isAfter(expiresAt.minus(EXPIRY_MARGIN))) {
+                fetch();
+            }
+            return current;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public void invalidate(AccessCredential rejected) {
+        lock.lock();
+        try {
+            if (rejected == current) {
+                current = null;
+            }
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -107,7 +139,7 @@ final class DpopClientCredentialsProvider implements CredentialProvider {
         HttpResponse<String> response = send(null);
         // The server may require a nonce of its own for the token request (RFC 9449 section 8)
         Optional<String> nonce = response.headers().firstValue("DPoP-Nonce");
-        if (response.statusCode() == 400 && response.body().contains("use_dpop_nonce") && nonce.isPresent()) {
+        if (response.statusCode() == 400 && nonce.isPresent() && "use_dpop_nonce".equals(error(response.body()))) {
             response = send(nonce.get());
         }
         if (response.statusCode() != 200) {
@@ -118,6 +150,16 @@ final class DpopClientCredentialsProvider implements CredentialProvider {
         tokenType = (String) body.get("token_type");
         current = AccessCredential.dpop(token, proofs);
         expiresAt = Instant.now().plusSeconds(((Number) body.get("expires_in")).longValue());
+    }
+
+    // The error member of an OAuth 2.0 error response (RFC 6749 section 5.2)
+    private static String error(String body) {
+        try {
+            Object parsed = JsonCodec.defaultCodec().read(body);
+            return parsed instanceof Map<?, ?> map && map.get("error") instanceof String error ? error : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private HttpResponse<String> send(String nonce) {

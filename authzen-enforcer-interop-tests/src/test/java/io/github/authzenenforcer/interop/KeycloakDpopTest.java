@@ -17,8 +17,10 @@ import io.github.authzenenforcer.core.model.Resource;
 import io.github.authzenenforcer.core.model.Subject;
 import io.github.authzenenforcer.core.spi.JsonCodec;
 
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.interfaces.ECPublicKey;
 import java.util.Base64;
 import java.util.Map;
 import java.util.TreeMap;
@@ -63,18 +65,28 @@ class KeycloakDpopTest {
         Map<?, ?> claims = (Map<?, ?>) JsonCodec.defaultCodec()
                 .read(new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8));
         Map<?, ?> confirmation = (Map<?, ?>) claims.get("cnf");
-        assertEquals(thumbprint(credentials.signer()), confirmation.get("jkt"));
+        assertEquals(thumbprint((ECPublicKey) credentials.publicKey()), confirmation.get("jkt"));
     }
 
-    // RFC 7638: SHA-256 of the required members in lexicographic order, without whitespace
-    private static String thumbprint(DpopSigner signer) throws Exception {
+    // RFC 7638 from the key itself, not from the SDK's JWK: SHA-256 of the required members in
+    // lexicographic order, without whitespace, with P-256 coordinates of 32 bytes
+    private static String thumbprint(ECPublicKey key) throws Exception {
+        Base64.Encoder base64url = Base64.getUrlEncoder().withoutPadding();
         Map<String, String> required = new TreeMap<>();
-        for (String member : new String[] {"crv", "kty", "x", "y"}) {
-            required.put(member, signer.publicJwk().get(member));
-        }
+        required.put("crv", "P-256");
+        required.put("kty", "EC");
+        required.put("x", base64url.encodeToString(coordinate(key.getW().getAffineX())));
+        required.put("y", base64url.encodeToString(coordinate(key.getW().getAffineY())));
         String json = JsonCodec.defaultCodec().write(required);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(
-                MessageDigest.getInstance("SHA-256").digest(json.getBytes(StandardCharsets.UTF_8)));
+        return base64url.encodeToString(MessageDigest.getInstance("SHA-256").digest(json.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static byte[] coordinate(BigInteger value) {
+        byte[] bytes = value.toByteArray();
+        byte[] padded = new byte[32];
+        int length = Math.min(bytes.length, 32);
+        System.arraycopy(bytes, bytes.length - length, padded, 32 - length, length);
+        return padded;
     }
 
     @ParameterizedTest(name = "{0} {1} -> {2}")
@@ -104,9 +116,18 @@ class KeycloakDpopTest {
         assertEquals(false, decisions.isPermitted(1));
     }
 
+    // Keycloak sends no WWW-Authenticate challenge on the AuthZEN API yet, so the refusal tests first
+    // show that the same token string is accepted with its own proof, whatever the test order
+    private static String acceptedToken() {
+        String token = credentials.token();
+        AccessCredential bound = AccessCredential.dpop(token, credentials.signer());
+        assertTrue(clientWith(() -> bound).evaluate(request("alice", "read")).getDecision());
+        return token;
+    }
+
     @Test
     void rejectsTheBoundTokenPresentedAsABearerToken() {
-        AccessCredential bearer = AccessCredential.bearer(credentials.token());
+        AccessCredential bearer = AccessCredential.bearer(acceptedToken());
         AuthZenClient withoutProof = clientWith(() -> bearer);
 
         PdpAuthenticationException e = assertThrows(PdpAuthenticationException.class,
@@ -116,7 +137,7 @@ class KeycloakDpopTest {
 
     @Test
     void rejectsProofsOfAnotherKey() {
-        AccessCredential stolen = AccessCredential.dpop(credentials.token(),
+        AccessCredential stolen = AccessCredential.dpop(acceptedToken(),
                 DpopSigner.of(DpopClientCredentialsProvider.newKeyPair()));
         AuthZenClient thief = clientWith(() -> stolen);
 
