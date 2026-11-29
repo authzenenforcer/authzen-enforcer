@@ -155,8 +155,9 @@ DpopSigner pepSigner() {
   into the next token request.
 - Only a token of type `DPoP` is accepted: a bearer token in answer to a request with a proof fails
   the request, so that the PEP never sends an unbound token in place of a bound one.
-- The starter's own token client sends the proofs, with `authzen.pdp.connect-timeout` and
-  `authzen.pdp.request-timeout` as its connect and read timeouts. An application's
+- The starter's own token client sends the proofs. The servlet one uses `authzen.pdp.connect-timeout`
+  and `authzen.pdp.request-timeout` as its connect and read timeouts; a reactive token request is
+  cancelled after `authzen.pdp.request-timeout`, as without DPoP. An application's
   `OAuth2AccessTokenResponseClient` or `ReactiveOAuth2AccessTokenResponseClient` bean therefore
   fails the startup, as do a `DpopSigner` and a `DpopProofProvider` bean together.
 - The starter reads a `DpopSigner` bean's algorithm and key once, at startup, so the bean must keep
