@@ -31,7 +31,7 @@ the API.
   `SignerDpopProofProvider` creates proofs from a signer, also without `ath` for the token request
   that binds the token to the key, and `DpopProofProvider` lets an application create proofs with
   a DPoP library of its own, synchronously or asynchronously
-  ([#57](https://github.com/authzenenforcer/authzen-enforcer/issues/57)).
+  ([#130](https://github.com/authzenenforcer/authzen-enforcer/issues/130)).
 
 ## [0.5.0] - 2026-11-25
 
