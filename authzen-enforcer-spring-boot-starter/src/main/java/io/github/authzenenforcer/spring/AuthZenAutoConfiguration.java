@@ -72,7 +72,9 @@ import java.time.Duration;
  * <p>With {@code authzen.pdp.client-registration-id}, the credential provider is a client
  * registration of Spring Security's OAuth 2.0 client with the client credentials grant. A
  * {@link DpopSigner} or a {@link DpopProofProvider} bean makes its tokens DPoP-bound (RFC 9449): the
- * token requests carry the proofs of that bean, and so do the requests to the PDP.
+ * token requests carry the proofs of that bean, and so do the requests to the PDP. The starter reads
+ * the algorithm and key of a {@code DpopSigner} bean once, at startup, so the bean must keep one key
+ * for the life of the application.
  */
 @AutoConfiguration
 @EnableConfigurationProperties(AuthZenProperties.class)

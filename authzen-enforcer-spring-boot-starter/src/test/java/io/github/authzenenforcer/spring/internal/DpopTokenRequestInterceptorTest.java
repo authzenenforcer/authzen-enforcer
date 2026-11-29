@@ -9,12 +9,14 @@ import io.github.authzenenforcer.spring.DpopProofs;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.ClientHttpRequestExecution;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.mock.http.client.MockClientHttpResponse;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
@@ -124,6 +126,29 @@ class DpopTokenRequestInterceptorTest {
                 new String(response.getBody().readAllBytes(), StandardCharsets.UTF_8));
         assertEquals(1, sentProofs.size());
         response.close();
+        assertTrue(closed.get());
+    }
+
+    @Test
+    void closesAResponseWhoseStatusCannotBeRead() {
+        AtomicBoolean closed = new AtomicBoolean();
+        MockClientHttpResponse broken = new MockClientHttpResponse(new byte[0], HttpStatus.OK) {
+            @Override
+            public HttpStatusCode getStatusCode() {
+                throw new UncheckedIOException(new IOException("connection reset"));
+            }
+
+            @Override
+            public void close() {
+                closed.set(true);
+                super.close();
+            }
+        };
+        broken.getHeaders().set("DPoP-Nonce", "n-1");
+        responses.add(broken);
+
+        assertThrows(UncheckedIOException.class, () -> interceptor.intercept(request(), FORM, execution));
+
         assertTrue(closed.get());
     }
 

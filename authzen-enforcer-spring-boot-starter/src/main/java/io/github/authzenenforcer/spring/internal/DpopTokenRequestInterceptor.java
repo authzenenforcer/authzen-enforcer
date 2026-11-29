@@ -65,18 +65,24 @@ public final class DpopTokenRequestInterceptor implements ClientHttpRequestInter
             throws IOException {
         String sent = requests.nonce();
         ClientHttpResponse response = send(request, body, execution, sent);
-        String received = requests.accept(response.getHeaders().getFirst(DpopTokenRequests.DPOP_NONCE));
-        if (received == null || received.equals(sent) || response.getStatusCode().value() != 400) {
-            return response;
-        }
+        String received;
+        int status;
         byte[] error;
-        try (InputStream in = response.getBody()) {
-            error = in.readNBytes(DpopTokenRequests.MAX_ERROR_BODY);
+        // A response that this method does not return is closed here, since no one else can
+        try {
+            received = requests.accept(response.getHeaders().getFirst(DpopTokenRequests.DPOP_NONCE));
+            status = response.getStatusCode().value();
+            if (received == null || received.equals(sent) || status != 400) {
+                return response;
+            }
+            try (InputStream in = response.getBody()) {
+                error = in.readNBytes(DpopTokenRequests.MAX_ERROR_BODY);
+            }
         } catch (IOException | RuntimeException e) {
             response.close();
             throw e;
         }
-        if (!DpopTokenRequests.asksForNonce(response.getStatusCode().value(), received, sent, error)) {
+        if (!DpopTokenRequests.asksForNonce(status, received, sent, error)) {
             // The error handler reads the body as the server sent it
             return new Buffered(response, error);
         }
