@@ -40,6 +40,10 @@ the API.
   takes at most four exchanges for authentication besides the retries of `maxRetries`. Attempt
   events report such a repetition as `USE_DPOP_NONCE`
   ([#132](https://github.com/authzenenforcer/authzen-enforcer/issues/132)).
+- Interop tests with a DPoP-bound PEP token against Keycloak, and DPoP notes in the Keycloak
+  page: Keycloak binds the token when the token request carries a proof, checks the proof of every
+  AuthZEN request, and refuses the bound token without its proof
+  ([#57](https://github.com/authzenenforcer/authzen-enforcer/issues/57)).
 
 ### Changed
 

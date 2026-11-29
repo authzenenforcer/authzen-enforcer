@@ -22,6 +22,25 @@ grant for a confidential client that has a service account and Authorization Ena
 credentials provider in the interop tests shows one way to write such a provider; see
 [Credentials](../credentials.md).
 
+### DPoP
+
+Keycloak also accepts a DPoP-bound token (RFC 9449) on the AuthZEN API and checks its proof on
+every request. When the token request carries a `DPoP` proof, Keycloak binds the token to that key:
+the response has `token_type` `DPoP`, and the token carries the key's thumbprint in `cnf.jkt`. The
+client needs no setting for this. Supply the token and the signer of the same key together:
+
+```java
+DpopSigner signer = DpopSigner.of(keyPair);
+// the token request sends DPoP: <proof of the same key, without ath>
+AccessCredential credential = AccessCredential.dpop(token, signer);
+```
+
+The interop tests check this against the Keycloak version above: a bound token gets the same
+decisions as a bearer token, and Keycloak answers `401` when the bound token is presented as a
+bearer token or with a proof of another key. `DpopClientCredentialsProvider` in the interop tests
+obtains such a token. Keycloak does not ask for a nonce on the AuthZEN API, so the client's nonce
+handling is tested against a stand-in PDP only.
+
 ## Supported APIs
 
 | API | Supported |
