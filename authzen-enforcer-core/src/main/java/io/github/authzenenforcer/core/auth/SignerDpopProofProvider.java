@@ -9,12 +9,12 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.regex.Pattern;
 
 /**
  * Creates DPoP proofs (RFC 9449 section 4.2) with a {@link DpopSigner}.
@@ -30,8 +30,11 @@ import java.util.regex.Pattern;
  */
 public final class SignerDpopProofProvider implements DpopProofProvider {
 
-    // RFC 7518 section 3.1 names, and names of the same shape; "none" and HMAC are excluded below
-    private static final Pattern ALGORITHM = Pattern.compile("[A-Za-z0-9+._-]{1,32}");
+    // The asymmetric JWS algorithms of the IANA registry: RFC 7518 section 3.1, RFC 8037, RFC 8812
+    // and the fully specified ones of RFC 9864; "none", HMAC and JWE names are not among them
+    private static final Set<String> ASYMMETRIC_ALGORITHMS = Set.of(
+            "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "ES256K",
+            "EdDSA", "Ed25519", "Ed448");
     // RFC 7518 section 6 and RFC 8037: members that would reveal a private or symmetric key
     private static final Set<String> PRIVATE_MEMBERS = Set.of("d", "p", "q", "dp", "dq", "qi", "oth", "k");
     private static final int JTI_BYTES = 16;
@@ -60,9 +63,12 @@ public final class SignerDpopProofProvider implements DpopProofProvider {
      *
      * @param signer the signer
      * @return the provider
-     * @throws IllegalArgumentException if the algorithm is not an asymmetric JWS algorithm, or the
-     *                                  JWK is empty, has no {@code kty} or contains private key
-     *                                  members
+     * @throws IllegalArgumentException if the algorithm is not one of the asymmetric JWS
+     *                                  algorithms {@code RS256}, {@code RS384}, {@code RS512},
+     *                                  {@code PS256}, {@code PS384}, {@code PS512}, {@code ES256},
+     *                                  {@code ES384}, {@code ES512}, {@code ES256K}, {@code EdDSA},
+     *                                  {@code Ed25519} or {@code Ed448}, or the JWK has no
+     *                                  {@code kty} or contains private key members
      */
     public static SignerDpopProofProvider of(DpopSigner signer) {
         return new SignerDpopProofProvider(signer, Clock.systemUTC());
@@ -73,7 +79,8 @@ public final class SignerDpopProofProvider implements DpopProofProvider {
      *
      * @param parameters the values the proof is made for
      * @return the proof, a compact JWS
-     * @throws DpopException if the signer returns no signature
+     * @throws DpopException        if the signer returns no signature
+     * @throws NullPointerException if {@code parameters} is {@code null}
      */
     @Override
     public String proof(DpopProofParameters parameters) {
@@ -84,16 +91,25 @@ public final class SignerDpopProofProvider implements DpopProofProvider {
     /**
      * Creates a proof and signs it with {@link DpopSigner#signAsync(byte[])}.
      *
+     * <p>Every failure of the signer completes the stage exceptionally, also one that
+     * {@code signAsync} throws, so callers handle a single shape.
+     *
      * @param parameters the values the proof is made for
-     * @return a stage completed with the proof, or exceptionally with a {@link DpopException} if
-     *         the signer returns no signature
+     * @return a stage completed with the proof, or exceptionally with the signer's failure or with
+     *         a {@link DpopException} if the signer returns no signature
+     * @throws NullPointerException if {@code parameters} is {@code null}
      */
     @Override
     public CompletionStage<String> proofAsync(DpopProofParameters parameters) {
         String signingInput = signingInput(parameters);
-        CompletionStage<byte[]> signature = signer.signAsync(ascii(signingInput));
+        CompletionStage<byte[]> signature;
+        try {
+            signature = signer.signAsync(ascii(signingInput));
+        } catch (RuntimeException e) {
+            return CompletableFuture.failedFuture(e);
+        }
         if (signature == null) {
-            throw new DpopException("DPoP signer returned no signature");
+            return CompletableFuture.failedFuture(new DpopException("DPoP signer returned no signature"));
         }
         return signature.thenApply(bytes -> complete(signingInput, bytes));
     }
@@ -129,9 +145,9 @@ public final class SignerDpopProofProvider implements DpopProofProvider {
 
     private static String checkAlgorithm(String algorithm) {
         Objects.requireNonNull(algorithm, "signer algorithm must not be null");
-        String upper = algorithm.toUpperCase(Locale.ROOT);
-        if (!ALGORITHM.matcher(algorithm).matches() || upper.equals("NONE") || upper.startsWith("HS")) {
-            throw new IllegalArgumentException("DPoP proofs need an asymmetric JWS algorithm");
+        if (!ASYMMETRIC_ALGORITHMS.contains(algorithm)) {
+            throw new IllegalArgumentException("DPoP proofs need an asymmetric JWS algorithm, one of "
+                    + new TreeSet<>(ASYMMETRIC_ALGORITHMS));
         }
         return algorithm;
     }

@@ -152,10 +152,29 @@ class SignerDpopProofProviderTest {
 
         assertThrows(DpopException.class, () -> empty.proof(PDP_REQUEST));
         assertThrows(DpopException.class, () -> none.proof(PDP_REQUEST));
-        assertThrows(DpopException.class, () -> none.proofAsync(PDP_REQUEST));
-        CompletionException e = assertThrows(CompletionException.class,
-                () -> empty.proofAsync(PDP_REQUEST).toCompletableFuture().join());
-        assertTrue(e.getCause() instanceof DpopException);
+        for (SignerDpopProofProvider provider : List.of(empty, none)) {
+            CompletionException e = assertThrows(CompletionException.class,
+                    () -> provider.proofAsync(PDP_REQUEST).toCompletableFuture().join());
+            assertTrue(e.getCause() instanceof DpopException);
+        }
+    }
+
+    @Test
+    void reportsAThrowingAsynchronousSignerThroughTheStage() throws Exception {
+        DpopSigner signer = DpopSigner.of(DpopSignerTest.ecKeyPair("secp256r1"));
+        IllegalStateException failure = new IllegalStateException("KMS unavailable");
+        SignerDpopProofProvider provider = SignerDpopProofProvider.of(new DelegatingSigner(signer) {
+            @Override
+            public CompletionStage<byte[]> signAsync(byte[] signingInput) {
+                throw failure;
+            }
+        });
+
+        CompletionStage<String> proof = provider.proofAsync(PDP_REQUEST);
+
+        CompletionException e = assertThrows(CompletionException.class, () -> proof.toCompletableFuture().join());
+        assertSame(failure, e.getCause());
+        assertThrows(NullPointerException.class, () -> provider.proofAsync(null));
     }
 
     @Test
@@ -173,18 +192,21 @@ class SignerDpopProofProviderTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"none", "NONE", "HS256", "hs512", "", "ES 256", "ES256\n"})
+    @ValueSource(strings = {"none", "NONE", "HS256", "hs512", "", "ES 256", "ES256\n", "es256", "A128KW", "dir",
+            "RSA-OAEP", "RS1"})
     void rejectsUnsuitableAlgorithms(String algorithm) throws Exception {
         DpopSigner signer = withAlgorithm(DpopSigner.of(DpopSignerTest.ecKeyPair("secp256r1")), algorithm);
 
         assertThrows(IllegalArgumentException.class, () -> SignerDpopProofProvider.of(signer));
     }
 
-    @Test
-    void acceptsOtherAsymmetricAlgorithms() throws Exception {
-        DpopSigner signer = withAlgorithm(DpopSigner.of(DpopSignerTest.ecKeyPair("secp256r1")), "EdDSA");
+    @ParameterizedTest
+    @ValueSource(strings = {"RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512",
+            "ES256K", "EdDSA", "Ed25519", "Ed448"})
+    void acceptsTheAsymmetricAlgorithms(String algorithm) throws Exception {
+        DpopSigner signer = withAlgorithm(DpopSigner.of(DpopSignerTest.ecKeyPair("secp256r1")), algorithm);
 
-        assertEquals("EdDSA", decode(SignerDpopProofProvider.of(signer).proof(PDP_REQUEST).split("\\.")[0]).get("alg"));
+        assertEquals(algorithm, decode(SignerDpopProofProvider.of(signer).proof(PDP_REQUEST).split("\\.")[0]).get("alg"));
     }
 
     @ParameterizedTest
