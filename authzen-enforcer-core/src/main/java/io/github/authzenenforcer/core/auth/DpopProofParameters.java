@@ -18,7 +18,7 @@ public final class DpopProofParameters {
     // RFC 9110 section 5.6.2
     private static final Pattern TOKEN = Pattern.compile("[!#$%&'*+\\-.^_`|~0-9A-Za-z]+");
     // RFC 9449 section 8.1: nonce = 1*NQCHAR
-    private static final Pattern NONCE = Pattern.compile("[\\x21\\x23-\\x5B\\x5D-\\x7E]+");
+    private static final Pattern NONCE_SYNTAX = Pattern.compile("[\\x21\\x23-\\x5B\\x5D-\\x7E]+");
     // base64url of a SHA-256 hash: 32 bytes, 43 characters without padding
     private static final Pattern SHA256_BASE64URL = Pattern.compile("[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]");
 
@@ -196,7 +196,7 @@ public final class DpopProofParameters {
          * @throws IllegalArgumentException if the value is not a valid nonce (RFC 9449 section 8.1)
          */
         public Builder nonce(String nonce) {
-            if (nonce != null && !NONCE.matcher(nonce).matches()) {
+            if (nonce != null && !NONCE_SYNTAX.matcher(nonce).matches()) {
                 throw new IllegalArgumentException("nonce contains characters not allowed by RFC 9449");
             }
             this.nonce = nonce;
