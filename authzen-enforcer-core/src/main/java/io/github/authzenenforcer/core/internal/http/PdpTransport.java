@@ -183,7 +183,7 @@ public final class PdpTransport {
             return CompletableFuture.failedFuture(e);
         }
         return credential
-                .thenCompose(current -> withProof(call, exchange, current, deadline))
+                .thenCompose(current -> withProof(call, repeats, exchange, current, deadline))
                 .thenCompose(current -> send(call, repeats, exchange, current, deadline));
     }
 
@@ -191,7 +191,10 @@ public final class PdpTransport {
             AccessCredential credential, long deadline) {
         Duration timeout = Duration.ofNanos(deadline - System.nanoTime());
         if (timeout.isZero() || timeout.isNegative()) {
-            return CompletableFuture.failedFuture(credentialTimeout());
+            return CompletableFuture.failedFuture(credential instanceof AccessCredential.Dpop
+                    ? new DpopException("Credential and DPoP proof were not ready within the request timeout of "
+                            + Duration.ofNanos(requestTimeoutNanos).toMillis() + " ms")
+                    : credentialTimeout());
         }
         // A credential that arrives after the caller cancelled is not sent
         if (call.cancellation.isCancelled()) {
@@ -315,7 +318,7 @@ public final class PdpTransport {
             }
             LOGGER.log(Level.DEBUG, () -> "PDP request " + exchange.requestId
                     + " asked for a DPoP nonce; repeating with the new one");
-            return send(call, repeats.withNonce());
+            return send(call, repeats.withNonce(nonce.get()));
         }
         if (repeats.refreshed() || !withinBudget) {
             record(call, attempt, builder -> builder, Optional.empty());
@@ -364,17 +367,19 @@ public final class PdpTransport {
 
     // Creates the proof of a DPoP credential for this exchange: its method and exact URI, the hash
     // of the token and the PDP's current nonce. The time it takes counts toward the request timeout
-    private CompletableFuture<AccessCredential> withProof(Call call, Exchange exchange, AccessCredential credential,
-            long deadline) {
+    private CompletableFuture<AccessCredential> withProof(Call call, Repeats repeats, Exchange exchange,
+            AccessCredential credential, long deadline) {
         if (!(credential instanceof AccessCredential.Dpop dpop)) {
             return CompletableFuture.completedFuture(credential);
         }
         if (call.cancellation.isCancelled()) {
             return CompletableFuture.failedFuture(cancelled());
         }
-        exchange.nonce = nonces.get(exchange.endpoint);
         CompletionStage<String> stage;
         try {
+            // A repeat for a nonce uses the nonce that passed the progress check, whatever the
+            // store holds meanwhile
+            exchange.nonce = repeats.nonce() != null ? Optional.of(repeats.nonce()) : nonces.get(exchange.endpoint);
             DpopProofParameters parameters = DpopProofParameters.builder()
                     .htm(exchange.method())
                     .htu(exchange.endpoint)
@@ -604,20 +609,21 @@ public final class PdpTransport {
     }
 
     /** How often a call was repeated so far, for each reason. */
-    private record Repeats(int retries, boolean refreshed, int nonceRepeats) {
+    private record Repeats(int retries, boolean refreshed, int nonceRepeats, String nonce) {
 
-        static final Repeats NONE = new Repeats(0, false, 0);
+        static final Repeats NONE = new Repeats(0, false, 0, null);
 
         Repeats withRetry() {
-            return new Repeats(retries + 1, refreshed, nonceRepeats);
+            return new Repeats(retries + 1, refreshed, nonceRepeats, null);
         }
 
         Repeats withRefresh() {
-            return new Repeats(retries, true, nonceRepeats);
+            return new Repeats(retries, true, nonceRepeats, null);
         }
 
-        Repeats withNonce() {
-            return new Repeats(retries, refreshed, nonceRepeats + 1);
+        // The nonce is for the next exchange only; later ones read the store
+        Repeats withNonce(String next) {
+            return new Repeats(retries, refreshed, nonceRepeats + 1, next);
         }
     }
 
