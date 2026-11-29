@@ -44,6 +44,14 @@ the API.
   page: Keycloak binds the token when the token request carries a proof, checks the proof of every
   AuthZEN request, and refuses the bound token without its proof
   ([#57](https://github.com/authzenenforcer/authzen-enforcer/issues/57)).
+- The Spring Boot starter obtains DPoP-bound PEP tokens with `authzen.pdp.client-registration-id`
+  when the application defines a `DpopSigner` or a `DpopProofProvider` bean: every token request
+  of the servlet OAuth 2.0 client carries a new proof of that bean, repeated once with the
+  authorization server's nonce after `400` and `error="use_dpop_nonce"`, and the PDP requests carry
+  its proofs too. A token of another type than `DPoP` is refused. Both beans at once, an
+  application's own token response client, or the reactive OAuth 2.0 client with such a bean fail
+  the startup
+  ([#136](https://github.com/authzenenforcer/authzen-enforcer/issues/136)).
 
 ### Changed
 

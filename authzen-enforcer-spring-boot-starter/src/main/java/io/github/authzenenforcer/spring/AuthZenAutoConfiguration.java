@@ -1,6 +1,9 @@
 package io.github.authzenenforcer.spring;
 
 import io.github.authzenenforcer.core.auth.CredentialProvider;
+import io.github.authzenenforcer.core.auth.DpopProofProvider;
+import io.github.authzenenforcer.core.auth.DpopSigner;
+import io.github.authzenenforcer.core.auth.SignerDpopProofProvider;
 import io.github.authzenenforcer.core.client.AuthZenClient;
 import io.github.authzenenforcer.core.enforce.ActionMapper;
 import io.github.authzenenforcer.core.enforce.EnforcementPolicy;
@@ -17,6 +20,8 @@ import io.github.authzenenforcer.core.spi.PepTracer;
 import io.github.authzenenforcer.spring.internal.CallerAuthorities;
 import io.github.authzenenforcer.spring.internal.EnforcedHandlerTypes;
 import io.github.authzenenforcer.spring.internal.AbstractOAuth2ClientCredentials;
+import io.github.authzenenforcer.spring.internal.DpopTokenRequestInterceptor;
+import io.github.authzenenforcer.spring.internal.DpopTokenRequests;
 import io.github.authzenenforcer.spring.internal.OAuth2ClientCredentials;
 import io.github.authzenenforcer.spring.internal.ReactiveOAuth2ClientCredentials;
 import io.github.authzenenforcer.spring.internal.UnenforcedAnnotationsCheck;
@@ -52,6 +57,7 @@ import org.springframework.util.ReflectionUtils;
 
 import java.lang.System.Logger.Level;
 import java.lang.reflect.Method;
+import java.time.Duration;
 
 /**
  * Auto-configuration of an {@link AuthZenClient} and an {@link Enforcer} from
@@ -64,7 +70,9 @@ import java.lang.reflect.Method;
  * the client's tracer rather than one of its listeners.
  *
  * <p>With {@code authzen.pdp.client-registration-id}, the credential provider is a client
- * registration of Spring Security's OAuth 2.0 client with the client credentials grant.
+ * registration of Spring Security's OAuth 2.0 client with the client credentials grant. A
+ * {@link DpopSigner} or a {@link DpopProofProvider} bean makes its tokens DPoP-bound (RFC 9449): the
+ * token requests carry the proofs of that bean, and so do the requests to the PDP.
  */
 @AutoConfiguration
 @EnableConfigurationProperties(AuthZenProperties.class)
@@ -357,15 +365,18 @@ public class AuthZenAutoConfiguration {
                 ObjectProvider<ClientRegistrationRepository> registrations,
                 ObjectProvider<OAuth2AuthorizedClientService> clients,
                 ObjectProvider<OAuth2AccessTokenResponseClient<OAuth2ClientCredentialsGrantRequest>> tokenClient,
+                ObjectProvider<DpopSigner> signers, ObjectProvider<DpopProofProvider> proofProviders,
                 ConfigurableListableBeanFactory beans) {
             String registrationId = properties.getPdp().getClientRegistrationId();
             if (registrationId.isBlank()) {
                 throw blankRegistrationId();
             }
+            DpopProofProvider proofs = dpopProofs(signers, proofProviders);
             ClientRegistrationRepository repository = registrations.getIfAvailable();
             // Spring Boot creates only the reactive repository in a reactive web application
             if (repository == null && ClassUtils.isPresent(REACTIVE_OAUTH2_CLIENT, beans.getBeanClassLoader())) {
-                CredentialProvider reactive = ReactiveOAuth2Client.credentials(registrationId, properties, beans);
+                CredentialProvider reactive = ReactiveOAuth2Client.credentials(registrationId, properties, beans,
+                        proofs);
                 if (reactive != null) {
                     return reactive;
                 }
@@ -380,15 +391,44 @@ public class AuthZenAutoConfiguration {
             // As Spring Security does for its own manager, so that the client authentication can be changed
             OAuth2AccessTokenResponseClient<OAuth2ClientCredentialsGrantRequest> responseClient =
                     tokenClient.getIfAvailable();
+            if (proofs != null) {
+                // The starter cannot tell whether the application's token client sends the proofs
+                if (responseClient != null) {
+                    throw ownTokenClientWithDpop(registrationId);
+                }
+                responseClient = DpopTokenRequestInterceptor.tokenResponseClient(new DpopTokenRequests(proofs));
+            }
             if (responseClient != null) {
+                OAuth2AccessTokenResponseClient<OAuth2ClientCredentialsGrantRequest> grantClient = responseClient;
                 manager.setAuthorizedClientProvider(OAuth2AuthorizedClientProviderBuilder.builder()
-                        .clientCredentials(grant -> grant.accessTokenResponseClient(responseClient))
+                        .clientCredentials(grant -> grant.accessTokenResponseClient(grantClient))
                         .build());
             }
             // As long as a request waits for its credential at most
-            return new OAuth2ClientCredentials(registrationId, manager, service,
-                    properties.getPdp().getRequestTimeout());
+            Duration refreshTimeout = properties.getPdp().getRequestTimeout();
+            return proofs == null
+                    ? new OAuth2ClientCredentials(registrationId, manager, service, refreshTimeout)
+                    : new OAuth2ClientCredentials(registrationId, manager, service, refreshTimeout, proofs);
         }
+    }
+
+    // A DpopSigner or a DpopProofProvider bean binds the PEP's tokens to its key; never both, so that
+    // the proofs of the token requests and of the PDP requests cannot come from different keys
+    private static DpopProofProvider dpopProofs(ObjectProvider<DpopSigner> signers,
+            ObjectProvider<DpopProofProvider> proofProviders) {
+        DpopSigner signer = signers.getIfAvailable();
+        DpopProofProvider proofProvider = proofProviders.getIfAvailable();
+        if (signer != null && proofProvider != null) {
+            throw new IllegalStateException("Define a DpopSigner bean or a DpopProofProvider bean for the DPoP-bound"
+                    + " tokens of authzen.pdp.client-registration-id, not both");
+        }
+        return signer == null ? proofProvider : SignerDpopProofProvider.of(signer);
+    }
+
+    private static IllegalStateException ownTokenClientWithDpop(String registrationId) {
+        return new IllegalStateException("The token client of the OAuth 2.0 client registration '" + registrationId
+                + "' must be the starter's while a DpopSigner or DpopProofProvider bean is defined: it sends the"
+                + " DPoP proofs of the token requests; remove the application's token response client bean");
     }
 
     // Without one, the PDP rejects every request, so a registration that cannot be used fails the startup
@@ -412,11 +452,16 @@ public class AuthZenAutoConfiguration {
 
         // As the servlet one: not the application's manager, whose default needs the current exchange
         static CredentialProvider credentials(String registrationId, AuthZenProperties properties,
-                ConfigurableListableBeanFactory beans) {
+                ConfigurableListableBeanFactory beans, DpopProofProvider proofs) {
             ReactiveClientRegistrationRepository repository =
                     beans.getBeanProvider(ReactiveClientRegistrationRepository.class).getIfAvailable();
             if (repository == null) {
                 return null;
+            }
+            // Its tokens would be bearer tokens, which must not stand in for DPoP-bound ones
+            if (proofs != null) {
+                throw new IllegalStateException("The reactive OAuth 2.0 client of authzen.pdp.client-registration-id"
+                        + " does not obtain DPoP-bound tokens yet; define a CredentialProvider bean that does");
             }
             // Spring Boot's repository holds the registrations in memory; another one is waited for
             // as long as a request waits for its credential

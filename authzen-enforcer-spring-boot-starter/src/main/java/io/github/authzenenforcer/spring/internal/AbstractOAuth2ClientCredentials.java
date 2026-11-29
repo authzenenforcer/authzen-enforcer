@@ -2,6 +2,7 @@ package io.github.authzenenforcer.spring.internal;
 
 import io.github.authzenenforcer.core.auth.AccessCredential;
 import io.github.authzenenforcer.core.auth.CredentialProvider;
+import io.github.authzenenforcer.core.auth.DpopProofProvider;
 
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
@@ -18,8 +19,12 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * Supplies the PEP's bearer token from a client registration of Spring Security's OAuth 2.0 client,
+ * Supplies the PEP's token from a client registration of Spring Security's OAuth 2.0 client,
  * obtained with the client credentials grant, for the servlet and the reactive OAuth 2.0 client.
+ *
+ * <p>Without a proof provider, the token is a bearer token. With one, the token requests carry its
+ * DPoP proofs, only DPoP-bound tokens are accepted, and the credential presents each token with the
+ * proofs of the same provider (RFC 9449), so that token and key change together.
  *
  * <p>The token is cached until shortly before it expires. Then a single caller starts a token
  * request, while the others wait for its result without blocking. A token request that takes
@@ -41,19 +46,22 @@ public abstract class AbstractOAuth2ClientCredentials implements CredentialProvi
     private final String registrationId;
     private final Duration refreshTimeout;
     private final Clock clock;
+    private final DpopProofProvider proofs;
     private final AtomicReference<Token> current = new AtomicReference<>();
     private final ReentrantLock lock = new ReentrantLock();
     private CompletableFuture<AccessCredential> refresh;
     // The removal of a rejected or invalid token, which the next token request waits for
     private CompletableFuture<Void> removal = DONE;
 
-    AbstractOAuth2ClientCredentials(String registrationId, Duration refreshTimeout, Clock clock) {
+    AbstractOAuth2ClientCredentials(String registrationId, Duration refreshTimeout, Clock clock,
+            DpopProofProvider proofs) {
         this.registrationId = Objects.requireNonNull(registrationId, "registrationId must not be null");
         this.refreshTimeout = Objects.requireNonNull(refreshTimeout, "refreshTimeout must not be null");
         if (refreshTimeout.isNegative() || refreshTimeout.isZero()) {
             throw new IllegalArgumentException("refreshTimeout must be positive");
         }
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.proofs = proofs;
     }
 
     /**
@@ -170,20 +178,29 @@ public abstract class AbstractOAuth2ClientCredentials implements CredentialProvi
                     + "' did not authorize the PEP; it needs the client credentials grant");
         }
         OAuth2AccessToken accessToken = client.getAccessToken();
-        if (!OAuth2AccessToken.TokenType.BEARER.equals(accessToken.getTokenType())) {
+        // A token request with a proof must not end with a bearer token: that would drop the binding
+        OAuth2AccessToken.TokenType expected = proofs == null
+                ? OAuth2AccessToken.TokenType.BEARER
+                : OAuth2AccessToken.TokenType.DPOP;
+        if (!expected.equals(accessToken.getTokenType())) {
             throw new IllegalStateException("The token endpoint of the OAuth 2.0 client registration '"
-                    + registrationId + "' issued a " + accessToken.getTokenType().getValue()
-                    + " token; only bearer tokens are supported");
+                    + registrationId + "' issued a " + accessToken.getTokenType().getValue() + " token; "
+                    + (proofs == null
+                            ? "only bearer tokens are supported"
+                            : "the token request carried a DPoP proof, so only DPoP-bound tokens are accepted"));
         }
         AccessCredential credential;
         try {
-            credential = AccessCredential.bearer(accessToken.getTokenValue());
+            credential = proofs == null
+                    ? AccessCredential.bearer(accessToken.getTokenValue())
+                    : AccessCredential.dpop(accessToken.getTokenValue(), proofs);
         } catch (IllegalArgumentException e) {
             // The manager stored it, and would return it until it expires
             CompletableFuture<Void> removed = removeStored();
             remove(removed, new AtomicReference<>(removed));
             throw new IllegalStateException("The token endpoint of the OAuth 2.0 client registration '"
-                    + registrationId + "' issued a token that is not a valid bearer token", e);
+                    + registrationId + "' issued a token that is not a valid " + (proofs == null ? "bearer" : "DPoP-bound")
+                    + " token", e);
         }
         Token token = new Token(accessToken, credential);
         current.set(token);

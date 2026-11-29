@@ -42,7 +42,7 @@ public final class ReactiveOAuth2ClientCredentials extends AbstractOAuth2ClientC
 
     ReactiveOAuth2ClientCredentials(String registrationId, ReactiveOAuth2AuthorizedClientManager manager,
             ReactiveOAuth2AuthorizedClientService clients, Duration refreshTimeout, Clock clock) {
-        super(registrationId, refreshTimeout, clock);
+        super(registrationId, refreshTimeout, clock, null);
         this.manager = Objects.requireNonNull(manager, "manager must not be null");
         this.clients = Objects.requireNonNull(clients, "clients must not be null");
     }
