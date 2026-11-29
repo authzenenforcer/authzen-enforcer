@@ -9,6 +9,9 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
@@ -74,20 +77,61 @@ public final class DpopTokenRequests {
      * @throws DpopException if the proof cannot be created or is not a compact JWS
      */
     String proof(String method, URI uri, String sent) {
-        DpopProofParameters parameters;
-        try {
-            parameters = DpopProofParameters.builder().htm(method).htu(uri).nonce(sent).build();
-        } catch (IllegalArgumentException e) {
-            throw new DpopException("The token request of the PEP cannot carry a DPoP proof", e);
-        }
         String proof;
         try {
-            proof = proofs.proof(parameters);
+            proof = proofs.proof(parameters(method, uri, sent));
         } catch (DpopException e) {
             throw e;
         } catch (RuntimeException e) {
-            throw new DpopException("Creating the DPoP proof of the PEP's token request failed", e);
+            throw failed(e);
         }
+        return checked(proof);
+    }
+
+    /**
+     * Creates the proof of one token request without blocking the calling thread, for a signer in a
+     * remote service.
+     *
+     * @param method the HTTP method of the request
+     * @param uri    the URI of the request
+     * @param sent   the nonce to put into the proof, or {@code null}
+     * @return a stage completed with the proof, or with a {@link DpopException} if the proof cannot be
+     *         created or is not a compact JWS
+     */
+    CompletableFuture<String> proofAsync(String method, URI uri, String sent) {
+        CompletionStage<String> stage;
+        try {
+            stage = proofs.proofAsync(parameters(method, uri, sent));
+            if (stage == null) {
+                throw new DpopException("The DPoP proof provider of the PEP's token request returned no proof");
+            }
+        } catch (RuntimeException e) {
+            return CompletableFuture.failedFuture(e instanceof DpopException ? e : failed(e));
+        }
+        return stage.toCompletableFuture().handle((proof, failure) -> {
+            if (failure == null) {
+                return checked(proof);
+            }
+            Throwable cause = failure instanceof CompletionException && failure.getCause() != null
+                    ? failure.getCause()
+                    : failure;
+            throw cause instanceof DpopException dpop ? dpop : failed(cause);
+        });
+    }
+
+    private static DpopProofParameters parameters(String method, URI uri, String sent) {
+        try {
+            return DpopProofParameters.builder().htm(method).htu(uri).nonce(sent).build();
+        } catch (IllegalArgumentException e) {
+            throw new DpopException("The token request of the PEP cannot carry a DPoP proof", e);
+        }
+    }
+
+    private static DpopException failed(Throwable cause) {
+        return new DpopException("Creating the DPoP proof of the PEP's token request failed", cause);
+    }
+
+    private static String checked(String proof) {
         if (proof == null || !COMPACT_JWS.matcher(proof).matches()) {
             throw new DpopException("The DPoP proof of the PEP's token request is not a compact JWS");
         }

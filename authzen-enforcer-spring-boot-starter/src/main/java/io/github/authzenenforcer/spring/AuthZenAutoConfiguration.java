@@ -20,6 +20,7 @@ import io.github.authzenenforcer.core.spi.PepTracer;
 import io.github.authzenenforcer.spring.internal.CallerAuthorities;
 import io.github.authzenenforcer.spring.internal.EnforcedHandlerTypes;
 import io.github.authzenenforcer.spring.internal.AbstractOAuth2ClientCredentials;
+import io.github.authzenenforcer.spring.internal.DpopTokenRequestFilter;
 import io.github.authzenenforcer.spring.internal.DpopTokenRequestInterceptor;
 import io.github.authzenenforcer.spring.internal.DpopTokenRequests;
 import io.github.authzenenforcer.spring.internal.OAuth2ClientCredentials;
@@ -398,7 +399,8 @@ public class AuthZenAutoConfiguration {
                 if (responseClient != null) {
                     throw ownTokenClientWithDpop(registrationId);
                 }
-                responseClient = DpopTokenRequestInterceptor.tokenResponseClient(new DpopTokenRequests(proofs));
+                responseClient = DpopTokenRequestInterceptor.tokenResponseClient(new DpopTokenRequests(proofs),
+                        properties.getPdp().getConnectTimeout(), properties.getPdp().getRequestTimeout());
             }
             if (responseClient != null) {
                 OAuth2AccessTokenResponseClient<OAuth2ClientCredentialsGrantRequest> grantClient = responseClient;
@@ -460,11 +462,6 @@ public class AuthZenAutoConfiguration {
             if (repository == null) {
                 return null;
             }
-            // Its tokens would be bearer tokens, which must not stand in for DPoP-bound ones
-            if (proofs != null) {
-                throw new IllegalStateException("The reactive OAuth 2.0 client of authzen.pdp.client-registration-id"
-                        + " does not obtain DPoP-bound tokens yet; define a CredentialProvider bean that does");
-            }
             // Spring Boot's repository holds the registrations in memory; another one is waited for
             // as long as a request waits for its credential
             checkRegistration(registrationId, repository.findByRegistrationId(registrationId)
@@ -476,13 +473,24 @@ public class AuthZenAutoConfiguration {
                     new AuthorizedClientServiceReactiveOAuth2AuthorizedClientManager(repository, service);
             ReactiveOAuth2AccessTokenResponseClient<OAuth2ClientCredentialsGrantRequest> responseClient =
                     tokenClient(beans);
+            if (proofs != null) {
+                // As the servlet client: the starter cannot tell whether the application's one sends the proofs
+                if (responseClient != null) {
+                    throw ownTokenClientWithDpop(registrationId);
+                }
+                responseClient = DpopTokenRequestFilter.tokenResponseClient(new DpopTokenRequests(proofs));
+            }
             if (responseClient != null) {
+                ReactiveOAuth2AccessTokenResponseClient<OAuth2ClientCredentialsGrantRequest> grantClient =
+                        responseClient;
                 manager.setAuthorizedClientProvider(ReactiveOAuth2AuthorizedClientProviderBuilder.builder()
-                        .clientCredentials(grant -> grant.accessTokenResponseClient(responseClient))
+                        .clientCredentials(grant -> grant.accessTokenResponseClient(grantClient))
                         .build());
             }
-            return new ReactiveOAuth2ClientCredentials(registrationId, manager, service,
-                    properties.getPdp().getRequestTimeout());
+            Duration refreshTimeout = properties.getPdp().getRequestTimeout();
+            return proofs == null
+                    ? new ReactiveOAuth2ClientCredentials(registrationId, manager, service, refreshTimeout)
+                    : new ReactiveOAuth2ClientCredentials(registrationId, manager, service, refreshTimeout, proofs);
         }
 
         // Resolved as Spring injects the servlet token client, which also matches a bean whose type

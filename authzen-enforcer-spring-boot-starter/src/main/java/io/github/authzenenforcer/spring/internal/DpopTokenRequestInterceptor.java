@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.ClientHttpRequestExecution;
 import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.http.client.ClientHttpResponse;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.http.converter.FormHttpMessageConverter;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AccessTokenResponseClient;
 import org.springframework.security.oauth2.client.endpoint.OAuth2ClientCredentialsGrantRequest;
@@ -17,6 +18,8 @@ import org.springframework.web.client.RestClient;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.Objects;
 
 /**
@@ -41,14 +44,21 @@ public final class DpopTokenRequestInterceptor implements ClientHttpRequestInter
 
     /**
      * Creates the client credentials token client of Spring Security with a {@link RestClient} that
-     * sends the proofs, configured as Spring Security configures its default one.
+     * sends the proofs, configured as Spring Security configures its default one, but with timeouts:
+     * the application cannot replace this client to set them.
      *
-     * @param requests the proofs and the nonce of the token requests
+     * @param requests       the proofs and the nonce of the token requests
+     * @param connectTimeout how long connecting to the authorization server may take
+     * @param readTimeout    how long a token response may take
      * @return the token client
      */
     public static OAuth2AccessTokenResponseClient<OAuth2ClientCredentialsGrantRequest> tokenResponseClient(
-            DpopTokenRequests requests) {
+            DpopTokenRequests requests, Duration connectTimeout, Duration readTimeout) {
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(connectTimeout).build());
+        requestFactory.setReadTimeout(readTimeout);
         RestClient restClient = RestClient.builder()
+                .requestFactory(requestFactory)
                 .configureMessageConverters(converters -> converters
                         .addCustomConverter(new FormHttpMessageConverter())
                         .addCustomConverter(new OAuth2AccessTokenResponseHttpMessageConverter()))

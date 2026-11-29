@@ -48,10 +48,16 @@ the API.
   when the application defines a `DpopSigner` or a `DpopProofProvider` bean: every token request
   of the servlet OAuth 2.0 client carries a new proof of that bean, repeated once with the
   authorization server's nonce after `400` and `error="use_dpop_nonce"`, and the PDP requests carry
-  its proofs too. A token of another type than `DPoP` is refused. Both beans at once, an
-  application's own token response client, or the reactive OAuth 2.0 client with such a bean fail
-  the startup
+  its proofs too. A token of another type than `DPoP` is refused. Both beans at once, or an
+  application's own token response client with such a bean, fail the startup
   ([#136](https://github.com/authzenenforcer/authzen-enforcer/issues/136)).
+- The reactive OAuth 2.0 client of the Spring Boot starter obtains DPoP-bound PEP tokens in the
+  same way in a WebFlux application, with the proofs of a `DpopProofProvider`'s `proofAsync`, so
+  that no thread waits for a signature; it reads the `DPoP` token type, which Spring Security's
+  reactive token response reader does not. With DPoP, the servlet token requests use
+  `authzen.pdp.connect-timeout` and `authzen.pdp.request-timeout`. `docs/spring-boot.md` describes
+  DPoP with the OAuth 2.0 client
+  ([#138](https://github.com/authzenenforcer/authzen-enforcer/issues/138)).
 
 ### Changed
 
