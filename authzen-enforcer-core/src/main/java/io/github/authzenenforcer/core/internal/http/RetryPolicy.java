@@ -102,6 +102,17 @@ final class RetryPolicy {
         return within(retries, elapsed, delay);
     }
 
+    /**
+     * Returns whether a request may still be repeated, for any reason: the budget, measured from the
+     * first attempt, is not used up.
+     *
+     * @param elapsed time since the first attempt started
+     * @return whether a repeat may start
+     */
+    boolean isWithinBudget(Duration elapsed) {
+        return elapsed.compareTo(budget) < 0;
+    }
+
     static boolean isTransient(Throwable error) {
         if (error instanceof HttpConnectTimeoutException) {
             return true;

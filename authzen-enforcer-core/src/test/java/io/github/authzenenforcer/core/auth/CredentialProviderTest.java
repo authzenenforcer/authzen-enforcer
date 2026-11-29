@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -115,5 +116,36 @@ class CredentialProviderTest {
     void asyncProviderRejectsANullSource() {
         NullPointerException e = assertThrows(NullPointerException.class, () -> CredentialProvider.async(null));
         assertEquals("source must not be null", e.getMessage());
+    }
+
+    @Test
+    void dpopCredentialHoldsTokenAndProofProvider() {
+        DpopProofProvider proofs = parameters -> "a.b.c";
+        AccessCredential.Dpop credential = AccessCredential.dpop("dpop-token", proofs);
+
+        assertEquals("dpop-token", credential.getToken());
+        assertSame(proofs, credential.getProofProvider());
+        assertEquals("Dpop{token=***}", credential.toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "a b", "abc\r\nX-Injected: 1", "=abc", "tök"})
+    void rejectsDpopTokensOutsideRfc9449(String token) {
+        DpopProofProvider proofs = parameters -> "a.b.c";
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> AccessCredential.dpop(token, proofs));
+        assertEquals("DPoP token contains characters not allowed by RFC 9449", e.getMessage());
+    }
+
+    @Test
+    void dpopCredentialNeedsTokenAndProofs() throws Exception {
+        java.security.KeyPairGenerator generator = java.security.KeyPairGenerator.getInstance("EC");
+        generator.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"));
+        DpopSigner signer = DpopSigner.of(generator.generateKeyPair());
+
+        assertThrows(NullPointerException.class, () -> AccessCredential.dpop(null, parameters -> "a.b.c"));
+        assertThrows(NullPointerException.class, () -> AccessCredential.dpop("token", (DpopProofProvider) null));
+        assertThrows(NullPointerException.class, () -> AccessCredential.dpop("token", (DpopSigner) null));
+        assertTrue(AccessCredential.dpop("token", signer).getProofProvider() instanceof SignerDpopProofProvider);
     }
 }

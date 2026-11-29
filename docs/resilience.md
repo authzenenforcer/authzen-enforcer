@@ -43,7 +43,9 @@ retried. No retry starts once the request timeout has passed since the first att
 the total latency.
 
 Every attempt carries a fresh `X-Request-ID`. The single repetition after a `401`, with a fresh
-credential, does not count as a retry; see [Credentials](credentials.md#writing-a-provider).
+credential, and the repetitions for a new DPoP nonce do not count as retries, and neither starts
+once the request timeout has passed since the first attempt; see
+[Credentials](credentials.md#writing-a-provider) and [DPoP nonces](credentials.md#nonces).
 
 ## Circuit breakers
 

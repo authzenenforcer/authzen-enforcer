@@ -31,7 +31,13 @@ public final class AttemptCompleted {
         RETRY,
 
         /** Refreshed the credential after a {@code 401} and repeated the request once. */
-        REFRESH_CREDENTIAL
+        REFRESH_CREDENTIAL,
+
+        /**
+         * Repeated the request with the new DPoP nonce the PDP supplied in its {@code 401} with
+         * {@code error="use_dpop_nonce"} (RFC 9449 section 9).
+         */
+        USE_DPOP_NONCE
     }
 
     private final Operation<?, ?> operation;
@@ -337,6 +343,17 @@ public final class AttemptCompleted {
          */
         public Builder refreshCredential() {
             this.next = Next.REFRESH_CREDENTIAL;
+            this.retryDelay = null;
+            return this;
+        }
+
+        /**
+         * Sets that the client repeated the request with a new DPoP nonce.
+         *
+         * @return this builder
+         */
+        public Builder useDpopNonce() {
+            this.next = Next.USE_DPOP_NONCE;
             this.retryDelay = null;
             return this;
         }
