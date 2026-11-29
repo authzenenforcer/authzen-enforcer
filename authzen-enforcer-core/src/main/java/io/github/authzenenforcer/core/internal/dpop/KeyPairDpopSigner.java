@@ -8,6 +8,7 @@ import java.security.AlgorithmParameters;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.PrivateKey;
+import java.security.ProviderException;
 import java.security.PublicKey;
 import java.security.Signature;
 import java.security.interfaces.ECPublicKey;
@@ -59,6 +60,9 @@ public final class KeyPairDpopSigner implements DpopSigner {
         Algorithm chosen;
         Map<String, String> jwk = new LinkedHashMap<>();
         if (publicKey instanceof ECPublicKey ec) {
+            if (ec.getParams() == null) {
+                throw new IllegalArgumentException("The EC key names no curve; use P-256 or P-384");
+            }
             Curve curve = Curve.of(ec.getParams());
             chosen = curve.algorithm;
             jwk.put("kty", "EC");
@@ -135,7 +139,8 @@ public final class KeyPairDpopSigner implements DpopSigner {
         try {
             byte[] signature = signature(signingInput);
             return algorithm.coordinateSize > 0 ? Jose.derToJose(signature, algorithm.coordinateSize) : signature;
-        } catch (GeneralSecurityException | IllegalArgumentException e) {
+        } catch (GeneralSecurityException | IllegalArgumentException | ProviderException e) {
+            // ProviderException: an HSM provider reports session or token failures this way
             throw new DpopException("Signing the DPoP proof with " + algorithm.name() + " failed", e);
         }
     }
