@@ -18,7 +18,7 @@ final class CerbosPdp {
 
     // compose.yaml is the only place that names the Cerbos version, so Dependabot can update it
     private static final String IMAGE_REPOSITORY = "ghcr.io/cerbos/cerbos";
-    private static final String[] POLICIES = {"document.yaml"};
+    private static final String[] POLICIES = {"document.yaml", "document_acme.yaml", "document_v2.yaml"};
     private static final int HTTP_PORT = 3592;
 
     private static CerbosPdp instance;

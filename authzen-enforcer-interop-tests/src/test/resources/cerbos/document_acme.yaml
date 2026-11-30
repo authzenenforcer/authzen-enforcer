@@ -1,0 +1,13 @@
+# The documents of the tenant acme, chosen with the AuthZEN resource property "cerbos.scope". A
+# scoped policy adds to the policy of its parent scope, here the root one in document.yaml: rules it
+# does not decide fall back to the parent.
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  resource: "document"
+  version: "default"
+  scope: "acme"
+  rules:
+    - actions: ["archive"]
+      effect: EFFECT_ALLOW
+      roles: ["editor"]
