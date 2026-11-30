@@ -5,6 +5,7 @@ import io.github.authzenenforcer.core.auth.DpopProofProvider;
 import io.github.authzenenforcer.core.auth.DpopSigner;
 import io.github.authzenenforcer.core.auth.SignerDpopProofProvider;
 import io.github.authzenenforcer.spring.DpopProofs;
+import io.github.authzenenforcer.spring.FakeTokenEndpoint;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
@@ -14,15 +15,23 @@ import org.springframework.http.client.ClientHttpRequestExecution;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.mock.http.client.MockClientHttpResponse;
+import org.springframework.security.oauth2.client.endpoint.OAuth2AccessTokenResponseClient;
+import org.springframework.security.oauth2.client.endpoint.OAuth2ClientCredentialsGrantRequest;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -203,6 +212,31 @@ class DpopTokenRequestInterceptorTest {
 
         assertEquals("key unavailable", failure.getCause().getMessage());
         assertTrue(sentProofs.isEmpty());
+    }
+
+    @Test
+    void givesUpOnATokenResponseAfterTheReadTimeout() throws InterruptedException {
+        try (FakeTokenEndpoint tokens = new FakeTokenEndpoint()) {
+            CountDownLatch entered = tokens.hold();
+            ClientRegistration registration = ClientRegistration.withRegistrationId("pdp")
+                    .clientId("pep")
+                    .clientSecret(UUID.randomUUID().toString())
+                    .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
+                    .tokenUri(tokens.tokenUri())
+                    .build();
+            OAuth2AccessTokenResponseClient<OAuth2ClientCredentialsGrantRequest> client =
+                    DpopTokenRequestInterceptor.tokenResponseClient(requests, Duration.ofSeconds(5),
+                            Duration.ofMillis(300));
+
+            long start = System.nanoTime();
+            assertThrows(RuntimeException.class,
+                    () -> client.getTokenResponse(new OAuth2ClientCredentialsGrantRequest(registration)));
+
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            // The held endpoint would answer only after ten seconds
+            assertTrue(Duration.ofNanos(System.nanoTime() - start).compareTo(Duration.ofSeconds(5)) < 0);
+            tokens.release();
+        }
     }
 
     private static MockClientHttpRequest request() {

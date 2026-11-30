@@ -114,7 +114,7 @@ spring:
   `private_key_jwt`. The application's `OAuth2AuthorizedClientManager` is not used: Spring
   Security's default one needs the current HTTP request, which the client's own threads do not
   have.
-- Only bearer tokens are supported; a token of another type fails the request.
+- Without DPoP (below), only bearer tokens are accepted; a token of another type fails the request.
 - The application does not start if the property names no registration, a registration of another
   grant, or if Spring Security's OAuth 2.0 client is missing: the PDP would reject every request. A
   `CredentialProvider` bean of the application takes precedence over the property, and the starter
@@ -130,6 +130,43 @@ default reactive token client sets no response timeout. When the PDP rejects a t
 token request starts once the rejected token is removed from the service; a removal that takes
 longer than the request timeout is cancelled and fails only that token request. Where Spring Boot creates
 both clients, as in an application without a web server, the servlet one is used.
+
+#### DPoP-bound tokens
+
+A `DpopSigner` or a `DpopProofProvider` bean binds the PEP's tokens to a key of the application
+(DPoP, RFC 9449), so that a stolen token is of no use without that key:
+
+```java
+@Bean
+DpopSigner pepSigner() {
+    // An EC key on P-256 signs with ES256; load it from a keystore, or implement DpopSigner for a key
+    // in an HSM or a key management service
+    return DpopSigner.of(keyPair);
+}
+```
+
+- Every token request of the registration carries a new proof of that bean, so the authorization
+  server binds the token to its key, and every request to the PDP carries a new proof of the same
+  key with `Authorization: DPoP <token>`; see [DPoP](credentials.md#dpop). Spring Security's
+  OAuth 2.0 client sends no proofs of its own (up to 7.2 at least), so the starter adds them to its
+  token requests.
+- If the authorization server answers a token request with `400` and `error="use_dpop_nonce"`, the
+  request is repeated once with the nonce of its `DPoP-Nonce` header, and the latest nonce goes
+  into the next token request.
+- Only a token of type `DPoP` is accepted: a bearer token in answer to a request with a proof fails
+  the request, so that the PEP never sends an unbound token in place of a bound one.
+- The starter's own token client sends the proofs. The servlet one uses `authzen.pdp.connect-timeout`
+  and `authzen.pdp.request-timeout` as its connect and read timeouts; a reactive token request is
+  cancelled after `authzen.pdp.request-timeout`, as without DPoP. An application's
+  `OAuth2AccessTokenResponseClient` or `ReactiveOAuth2AccessTokenResponseClient` bean therefore
+  fails the startup, as do a `DpopSigner` and a `DpopProofProvider` bean together.
+- The starter reads a `DpopSigner` bean's algorithm and key once, at startup, so the bean must keep
+  one key for the life of the application. A `DpopProofProvider` creates the proofs with a DPoP
+  library of the application's own; in a WebFlux application, override its `proofAsync`, which the
+  reactive client calls, so that no thread waits for a signature.
+
+The authorization server must support DPoP for the client; Keycloak binds the token whenever the
+token request carries a proof ([Keycloak](pdps/keycloak.md#dpop)).
 
 A `JsonCodec` bean replaces the internal JSON codec, and every `PepListener` bean is registered
 with both the client and the enforcer.

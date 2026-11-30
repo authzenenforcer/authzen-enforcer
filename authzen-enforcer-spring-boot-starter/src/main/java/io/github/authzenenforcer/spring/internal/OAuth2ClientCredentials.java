@@ -49,7 +49,7 @@ public final class OAuth2ClientCredentials extends AbstractOAuth2ClientCredentia
     /**
      * Creates a provider of DPoP-bound tokens. The manager's token client must send the proofs of
      * {@code proofs} with the token requests, for example the one of
-     * {@link DpopTokenRequestInterceptor#tokenResponseClient(DpopTokenRequests)}.
+     * {@link DpopTokenRequestInterceptor#tokenResponseClient(DpopTokenRequests, Duration, Duration)}.
      *
      * @param registrationId the client registration, with the client credentials grant
      * @param manager        obtains and stores the authorized client
