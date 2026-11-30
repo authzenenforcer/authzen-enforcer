@@ -95,10 +95,33 @@ Map only those the policies need.
 A scope gives a tenant, or any other part of an application, policies of its own: a resource
 policy with `scope: acme` applies to a resource whose `cerbos.scope` property is `acme`. It adds to
 the policy of its parent scope; rules it does not decide fall back to the parent, up to the root
-policy without a scope. A scope or a version without a policy denies every action, even those the
-root policy grants. `cerbos.policyVersion` chooses a version of the policies the same way, and
-`default` without it. The scope and the version in `subject.properties` choose principal policies,
-not resource policies.
+policy without a scope. Scopes are hierarchical, with dots: `acme.sales` is a child of `acme`.
+`cerbos.policyVersion` chooses a version of the policies the same way, and `default` without it.
+The scope and the version in `subject.properties` choose principal policies, not resource policies.
+
+With Cerbos's default configuration, a scope or a version without a policy denies every action,
+even those the root policy grants. With `engine.lenientScopeSearch: true`, Cerbos uses the nearest
+parent scope that has a policy instead: an unknown tenant gets the root rules, and `acme.x` gets
+those of `acme`. Use tenant identifiers without dots as scopes, or map them to such, so that one
+tenant cannot become the child of another.
+
+The scope chooses the policies, but does not say who the caller is: a rule of `acme` that grants
+an action to editors grants it to the editors of every tenant. Compare the caller's tenant with the
+scope in the rule, with the caller's tenant as a subject property:
+
+```yaml
+resourcePolicy:
+  resource: "document"
+  version: "default"
+  scope: "acme"
+  rules:
+    - actions: ["archive"]
+      effect: EFFECT_ALLOW
+      roles: ["editor"]
+      condition:
+        match:
+          expr: request.principal.attr.tenant == request.resource.scope
+```
 
 The scope of a resource is the tenant it belongs to, so take it from where the resource is stored,
 for example with a `ResourcePropertyLoader`, or from the route if the route names the tenant and
@@ -114,14 +137,15 @@ Document document(@PathVariable String tenant, @PathVariable String id) { ... }
 
 Without the starter, set the property on the resource: `Resource.builder().property("cerbos.scope",
 tenant)`, or `PermissionSpec.builder().resourceProperty("cerbos.scope", tenant)` for the enforcer.
-A scope of the caller, from a claim of the token, goes into the subject:
+The caller's tenant, which the condition above reads, comes from a claim of the token; mapped to
+`cerbos.scope` instead, the same claim chooses principal policies:
 
 ```yaml
 authzen:
   enforcer:
     subject:
       properties:
-        cerbos.scope: tenant
+        tenant: tenant
 ```
 
 ## Why a request was denied

@@ -28,8 +28,8 @@ import org.junit.jupiter.api.Test;
  * evaluation metadata that {@code "cerbos.includeMeta": true} in the context returns.
  *
  * <p>The root policy grants {@code read} to editors and has no {@code archive} rule; the scope
- * {@code acme} grants {@code archive} to editors; version {@code v2} grants {@code read} to admins
- * only. bob is an editor, alice an admin.
+ * {@code acme} grants {@code archive} to editors of the tenant acme; version {@code v2} grants
+ * {@code read} to admins only. bob is an editor of acme, eve an editor of globex, alice an admin.
  */
 class CerbosScopeTest {
 
@@ -38,6 +38,18 @@ class CerbosScopeTest {
     @BeforeAll
     static void connect() {
         client = AuthZenClient.builder().pdpUrl(CerbosPdp.get().url()).build();
+    }
+
+    private static Subject editor(String name, String tenant) {
+        return Subject.builder().type("user").id(name)
+                .property("cerbos.roles", List.of("editor"))
+                .property("department", "sales")
+                .property("tenant", tenant)
+                .build();
+    }
+
+    private static Subject bob() {
+        return editor("bob", "acme");
     }
 
     private static Resource document(Map<String, Object> properties) {
@@ -70,19 +82,26 @@ class CerbosScopeTest {
 
     @Test
     void aScopedPolicyGrantsWhatTheTenantAdds() {
-        assertTrue(decide(user("bob"), "archive", Map.of("cerbos.scope", "acme")));
-        assertFalse(decide(user("bob"), "archive", Map.of()));
+        assertTrue(decide(bob(), "archive", Map.of("cerbos.scope", "acme")));
+        assertFalse(decide(bob(), "archive", Map.of()));
+    }
+
+    @Test
+    void aScopeDoesNotTellWhoTheCallerIs() {
+        // The policy of acme compares the caller's tenant with the scope; without the condition, any
+        // editor would archive the documents of acme
+        assertFalse(decide(editor("eve", "globex"), "archive", Map.of("cerbos.scope", "acme")));
     }
 
     @Test
     void aScopeKeepsTheRulesOfItsParent() {
-        assertTrue(decide(user("bob"), "read", Map.of("cerbos.scope", "acme")));
+        assertTrue(decide(bob(), "read", Map.of("cerbos.scope", "acme")));
     }
 
     @Test
     void aScopeWithoutPoliciesDeniesEverything() {
         // Even what the root policy grants: Cerbos finds no policy for the scope
-        assertFalse(decide(user("bob"), "read", Map.of("cerbos.scope", "globex")));
+        assertFalse(decide(bob(), "read", Map.of("cerbos.scope", "globex")));
     }
 
     @Test
@@ -90,6 +109,7 @@ class CerbosScopeTest {
         // It chooses principal policies, of which these tests have none
         Subject scoped = Subject.builder().type("user").id("bob")
                 .property("cerbos.roles", List.of("editor"))
+                .property("tenant", "acme")
                 .property("cerbos.scope", "acme")
                 .build();
 
@@ -98,8 +118,8 @@ class CerbosScopeTest {
 
     @Test
     void thePolicyVersionChoosesThePolicy() {
-        assertTrue(decide(user("bob"), "read", Map.of()));
-        assertFalse(decide(user("bob"), "read", Map.of("cerbos.policyVersion", "v2")));
+        assertTrue(decide(bob(), "read", Map.of()));
+        assertFalse(decide(bob(), "read", Map.of("cerbos.policyVersion", "v2")));
         assertTrue(decide(user("alice"), "read", Map.of("cerbos.policyVersion", "v2")));
         // A version without a policy denies everything
         assertFalse(decide(user("alice"), "read", Map.of("cerbos.policyVersion", "v9")));
@@ -109,9 +129,9 @@ class CerbosScopeTest {
     void includeMetaReturnsThePolicyThatMatched() {
         Context includeMeta = Context.of(Map.of("cerbos.includeMeta", true));
 
-        EvaluationResponse permitted = evaluate(user("bob"), "archive", document(Map.of("cerbos.scope", "acme")),
+        EvaluationResponse permitted = evaluate(bob(), "archive", document(Map.of("cerbos.scope", "acme")),
                 includeMeta);
-        EvaluationResponse denied = evaluate(user("bob"), "read", document(Map.of("cerbos.scope", "globex")),
+        EvaluationResponse denied = evaluate(bob(), "read", document(Map.of("cerbos.scope", "globex")),
                 includeMeta);
 
         assertTrue(permitted.getDecision());
@@ -123,7 +143,7 @@ class CerbosScopeTest {
 
     @Test
     void includeMetaMustBeABoolean() {
-        EvaluationResponse response = evaluate(user("bob"), "read", document(Map.of()),
+        EvaluationResponse response = evaluate(bob(), "read", document(Map.of()),
                 Context.of(Map.of("cerbos.includeMeta", "true")));
 
         assertTrue(response.getDecision());
@@ -133,7 +153,7 @@ class CerbosScopeTest {
     @Test
     void includeMetaInTheDefaultsOfABatchReturnsItForEveryEvaluation() {
         EvaluationsResponse responses = client.evaluations(EvaluationsRequest.builder()
-                .subject(user("bob"))
+                .subject(bob())
                 .resource(document(Map.of("cerbos.scope", "acme")))
                 .context(Context.of(Map.of("cerbos.includeMeta", true)))
                 .evaluation(EvaluationItem.builder().action(Action.of("archive")).build())
