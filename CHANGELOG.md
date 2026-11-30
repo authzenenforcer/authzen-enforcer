@@ -59,6 +59,12 @@ the API.
   DPoP with the OAuth 2.0 client
   ([#138](https://github.com/authzenenforcer/authzen-enforcer/issues/138)).
 
+- The Cerbos notes describe the scope and the version of Cerbos policies (`cerbos.scope` and
+  `cerbos.policyVersion` in the resource or subject properties), for example for policies per
+  tenant, and `"cerbos.includeMeta": true` in the context, which returns the policy that decided a
+  request; interop tests check them against Cerbos
+  ([#140](https://github.com/authzenenforcer/authzen-enforcer/issues/140)).
+
 ### Changed
 
 - The repetition with a fresh credential after a `401` no longer starts once the request timeout

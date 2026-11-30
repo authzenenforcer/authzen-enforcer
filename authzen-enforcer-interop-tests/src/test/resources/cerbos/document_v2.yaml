@@ -1,0 +1,11 @@
+# Version v2 of the document policy, chosen with the AuthZEN resource property
+# "cerbos.policyVersion"; only admins read.
+---
+apiVersion: api.cerbos.dev/v1
+resourcePolicy:
+  resource: "document"
+  version: "v2"
+  rules:
+    - actions: ["read"]
+      effect: EFFECT_ALLOW
+      roles: ["admin"]

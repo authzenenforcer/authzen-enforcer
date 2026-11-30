@@ -97,6 +97,15 @@ class ExpressionsTest {
                 Map.of("sub", "alice"));
     }
 
+    @Test
+    void keepsTheTypeOfLiterals() {
+        EvaluationContext context = Expressions.context(Map.of(), new ServletRequestView(new MockHttpServletRequest()), null);
+
+        // So that a context entry such as cerbos.includeMeta=true sends a JSON boolean, which Cerbos requires
+        assertEquals(Boolean.TRUE, Expressions.parse("the test expression", "true").getValue(context));
+        assertEquals("acme", Expressions.parse("the test expression", "'acme'").getValue(context));
+    }
+
     private static Object evaluate(String expression, EvaluationContext context) {
         return Expressions.parse("the test expression", expression).getValue(context);
     }
