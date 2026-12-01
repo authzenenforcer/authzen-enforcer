@@ -170,6 +170,27 @@
     <build>
         <plugins>
             <plugin>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <executions>
+                    <!-- Spring Security's OAuth 2.0 client is optional: start the auto-configuration
+                         with its jars left out of the class path; see WithoutOAuth2ClientTest -->
+                    <execution>
+                        <id>without-oauth2-client</id>
+                        <goals>
+                            <goal>test</goal>
+                        </goals>
+                        <configuration>
+                            <test>WithoutOAuth2ClientTest</test>
+                            <classpathDependencyExcludes>
+                                <classpathDependencyExclude>org.springframework.security:spring-security-oauth2-client</classpathDependencyExclude>
+                                <classpathDependencyExclude>org.springframework.boot:spring-boot-security-oauth2-client</classpathDependencyExclude>
+                                <classpathDependencyExclude>org.springframework.boot:spring-boot-starter-security-oauth2-client</classpathDependencyExclude>
+                            </classpathDependencyExcludes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
                     <!-- Path variables are bound by parameter name in the tests -->
