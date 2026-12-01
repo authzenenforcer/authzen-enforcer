@@ -7,6 +7,8 @@ the API.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
 ### Added
 
 - Applications define the properties of the resource explicitly: `@CheckPermission(resourceProperties
@@ -58,7 +60,6 @@ the API.
   `authzen.pdp.connect-timeout` and `authzen.pdp.request-timeout`. `docs/spring-boot.md` describes
   DPoP with the OAuth 2.0 client
   ([#138](https://github.com/authzenenforcer/authzen-enforcer/issues/138)).
-
 - The Cerbos notes describe the scope and the version of Cerbos policies (`cerbos.scope` and
   `cerbos.policyVersion` in the resource or subject properties), for example for policies per
   tenant, and `"cerbos.includeMeta": true` in the context, which returns the policy that decided a
@@ -69,6 +70,10 @@ the API.
 
 - The repetition with a fresh credential after a `401` no longer starts once the request timeout
   has passed since the first attempt, like retries; the request then fails with the `401`
+  ([#132](https://github.com/authzenenforcer/authzen-enforcer/issues/132)).
+- `AccessCredential` has a second kind, `AccessCredential.Dpop`, and `AttemptCompleted.Next` a new
+  value, `USE_DPOP_NONCE`. Code that handles every kind or value, such as a `switch` over them
+  without a default branch, has to handle the new ones
   ([#132](https://github.com/authzenenforcer/authzen-enforcer/issues/132)).
 
 ## [0.5.0] - 2026-11-25
@@ -305,7 +310,8 @@ First release.
   and propagates the W3C trace context to the PDP.
 - `authzen-enforcer-bom` for aligning the versions of the modules.
 
-[Unreleased]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.3.0...v0.3.1
