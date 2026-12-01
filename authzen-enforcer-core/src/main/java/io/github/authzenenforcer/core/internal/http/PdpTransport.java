@@ -10,6 +10,7 @@ import io.github.authzenenforcer.core.auth.CredentialProvider;
 import io.github.authzenenforcer.core.auth.DpopProofParameters;
 import io.github.authzenenforcer.core.event.AttemptCompleted;
 import io.github.authzenenforcer.core.event.TraceContext;
+import io.github.authzenenforcer.core.internal.concurrent.Timeouts;
 import io.github.authzenenforcer.core.internal.event.CallTrace;
 import io.github.authzenenforcer.core.internal.event.TracerHook;
 import io.github.authzenenforcer.core.internal.json.JsonParser;
@@ -218,15 +219,8 @@ public final class PdpTransport {
         CompletableFuture<HttpResponse<byte[]>> pending = call.cancellation.track(httpClient.sendAsync(request,
                 new LimitedBodyHandler(MAX_RESPONSE_BYTES)));
         // The JDK stops the request timer once the headers arrive, so bound the body as well and
-        // abort the exchange when the deadline passes
-        CompletableFuture<HttpResponse<byte[]>> bounded = pending.copy()
-                .orTimeout(timeout.toNanos(), TimeUnit.NANOSECONDS);
-        bounded.whenComplete((response, error) -> {
-            if (error instanceof TimeoutException) {
-                pending.cancel(true);
-            }
-        });
-        return bounded
+        // abort the exchange when the deadline passes, off the JDK's delay thread
+        return Timeouts.within(pending, timeout.toNanos(), TimeUnit.NANOSECONDS)
                 .handle((response, error) -> {
                     Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
                     AttemptCompleted.Builder attempt = call.trace.isActive()
@@ -236,13 +230,6 @@ public final class PdpTransport {
                         Throwable cause = unwrap(error);
                         LOGGER.log(Level.DEBUG, () -> "PDP request " + exchange.requestId + " to " + exchange.endpoint
                                 + " failed after " + elapsed.toMillis() + " ms: " + cause);
-                        if (cause instanceof TimeoutException) {
-                            // Completed on the JDK's single delay thread, which every timeout in the
-                            // JVM shares; whatever follows, the caller's code included, runs elsewhere
-                            return CompletableFuture.supplyAsync(
-                                    () -> afterError(call, repeats, exchange, attempt, cause))
-                                    .thenCompose(Function.identity());
-                        }
                         return afterError(call, repeats, exchange, attempt, cause);
                     }
                     LOGGER.log(Level.DEBUG, () -> "PDP request " + exchange.requestId + " to " + exchange.endpoint
@@ -401,10 +388,9 @@ public final class PdpTransport {
                 proof.complete(value);
             }
         });
-        if (!proof.isDone()) {
-            call.cancellation.track(proof).orTimeout(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
-        }
-        return proof.handle((value, error) -> proved(call, exchange, credential, value, error, deadline))
+        CompletableFuture<String> timed = proof.isDone() ? proof
+                : Timeouts.within(call.cancellation.track(proof), deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+        return timed.handle((value, error) -> proved(call, exchange, credential, value, error, deadline))
                 .thenCompose(Function.identity());
     }
 
@@ -413,13 +399,9 @@ public final class PdpTransport {
         if (error != null) {
             Throwable cause = unwrap(error);
             if (cause instanceof TimeoutException && System.nanoTime() - deadline >= 0) {
-                // Leaves the JDK's single delay thread, as for the credential, also if the caller
-                // cancelled meanwhile
-                return CompletableFuture.supplyAsync(() -> {
-                    throw new CompletionException(call.cancellation.isCancelled() ? cancelled() : new DpopException(
-                            "DPoP proof provider supplied no proof within the request timeout of "
-                                    + Duration.ofNanos(requestTimeoutNanos).toMillis() + " ms"));
-                });
+                return CompletableFuture.failedFuture(call.cancellation.isCancelled() ? cancelled() : new DpopException(
+                        "DPoP proof provider supplied no proof within the request timeout of "
+                                + Duration.ofNanos(requestTimeoutNanos).toMillis() + " ms"));
             }
             if (call.cancellation.isCancelled()) {
                 return CompletableFuture.failedFuture(cancelled());
@@ -469,11 +451,10 @@ public final class PdpTransport {
                 && done.getClass() == CompletableFuture.class && done.isDone()
                 ? done.thenApply(Object.class::cast)
                 : credentialWaits.waitFor(stage);
-        if (!waiter.isDone()) {
-            // Completes only this request's waiter, never the provider's stage
-            call.cancellation.track(waiter).orTimeout(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
-        }
-        return waiter.handle((value, error) -> credential(call, value, error, deadline))
+        // Cancels only this request's waiter, never the provider's stage
+        CompletableFuture<Object> timed = waiter.isDone() ? waiter
+                : Timeouts.within(call.cancellation.track(waiter), deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+        return timed.handle((value, error) -> credential(call, value, error, deadline))
                 .thenCompose(Function.identity());
     }
 
@@ -482,11 +463,7 @@ public final class PdpTransport {
             Throwable cause = unwrap(error);
             // A timeout of the provider's own fails like any other provider failure
             if (cause instanceof TimeoutException && System.nanoTime() - deadline >= 0) {
-                // Leaves the JDK's single delay thread, as for the timeout of an exchange, also if
-                // the caller cancelled meanwhile
-                return CompletableFuture.supplyAsync(() -> {
-                    throw new CompletionException(call.cancellation.isCancelled() ? cancelled() : credentialTimeout());
-                });
+                return CompletableFuture.failedFuture(call.cancellation.isCancelled() ? cancelled() : credentialTimeout());
             }
             if (call.cancellation.isCancelled()) {
                 return CompletableFuture.failedFuture(cancelled());

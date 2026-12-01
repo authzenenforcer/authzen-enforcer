@@ -14,6 +14,12 @@ the API.
   whose PDP does not authenticate the PEP or one with a `CredentialProvider` bean of its own, failed
   at startup with a `NoClassDefFoundError` for `ClientRegistration`
   ([#144](https://github.com/authzenenforcer/authzen-enforcer/issues/144)).
+- What follows a timeout no longer runs on the JDK's shared delay thread, where it could hold up
+  timeouts elsewhere in the JVM. After a timed-out exchange or credential wait (since 0.2.0) or
+  DPoP proof (since 0.6.0), the caller's code still ran there now and then, when the pool finished
+  first. After a resource property loader timed out, the enforcement result always completed
+  there, and the result's callbacks ran there too (since 0.6.0)
+  ([#146](https://github.com/authzenenforcer/authzen-enforcer/issues/146)).
 
 ## [0.6.0] - 2026-12-01
 
