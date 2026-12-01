@@ -8,6 +8,7 @@ import io.github.authzenenforcer.core.event.EnforcementCompleted;
 import io.github.authzenenforcer.core.event.EventContent;
 import io.github.authzenenforcer.core.event.ListenerDrops;
 import io.github.authzenenforcer.core.internal.client.CallResult;
+import io.github.authzenenforcer.core.internal.concurrent.Timeouts;
 import io.github.authzenenforcer.core.internal.event.EventDispatcher;
 import io.github.authzenenforcer.core.internal.text.LogText;
 import io.github.authzenenforcer.core.model.EvaluationRequest;
@@ -199,11 +200,11 @@ public final class Enforcer {
         if (result.isCancelled()) {
             load.cancel(true);
         }
-        // The timeout completes a copy, so that the loader's stage is only ever cancelled
+        // The timeout completes a copy, so that the loader's stage is only ever cancelled, and it is
+        // handled off the JDK's delay thread, so that neither the caller nor the PDP call runs there
         CompletableFuture<LoadedProperties> timed;
         try {
-            timed = Objects.requireNonNull(load.copy(), "the resource property loader's stage gave no copy")
-                    .orTimeout(loadTimeoutNanos, TimeUnit.NANOSECONDS);
+            timed = Timeouts.within(load, loadTimeoutNanos, TimeUnit.NANOSECONDS);
         } catch (RuntimeException e) {
             // A faulty future of the loader; the result must still complete
             load.cancel(true);
@@ -212,9 +213,6 @@ public final class Enforcer {
         }
         Inferred before = inferred;
         timed.whenComplete((loaded, error) -> {
-            if (error != null && unwrap(error) instanceof TimeoutException) {
-                load.cancel(true);
-            }
             if (result.isCancelled()) {
                 publishCancelled(request, start);
                 return;

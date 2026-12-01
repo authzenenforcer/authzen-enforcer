@@ -266,6 +266,20 @@ class ResourcePropertyLoaderTest {
     }
 
     @Test
+    void runsWhatFollowsALoaderTimeoutOffTheDelayThread() {
+        Pdp pdp = new Pdp();
+        CompletionStage<EnforcementResult> result = enforcer(pdp, pending(new CompletableFuture<>()))
+                .resourcePropertyTimeout(Duration.ofMillis(50)).build()
+                .enforceAsync(READ, PermissionSpec.none());
+        CompletableFuture<String> thread = new CompletableFuture<>();
+
+        result.whenComplete((value, error) -> thread.complete(Thread.currentThread().getName()));
+
+        String name = thread.orTimeout(5, TimeUnit.SECONDS).join();
+        assertFalse(name.contains("CompletableFutureDelayScheduler"), name);
+    }
+
+    @Test
     void stopsTheLoaderWhenTheStageIsCancelled() throws InterruptedException {
         Pdp pdp = new Pdp();
         CompletableFuture<LoadedProperties> stage = new CompletableFuture<>();
