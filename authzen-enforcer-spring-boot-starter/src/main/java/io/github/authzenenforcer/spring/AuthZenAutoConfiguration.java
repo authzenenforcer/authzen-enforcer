@@ -360,6 +360,21 @@ public class AuthZenAutoConfiguration {
     @ConditionalOnProperty(prefix = "authzen.pdp", name = "client-registration-id")
     static class OAuth2ClientConfiguration {
 
+        // A registration that cannot be used fails the startup, since the PDP would reject every request.
+        // Declared in this class, which loads only with Spring Security's OAuth 2.0 client: a method of
+        // the outer class with a ClientRegistration keeps the auto-configuration from loading without it
+        static void checkRegistration(String registrationId, ClientRegistration registration) {
+            if (registration == null) {
+                throw new IllegalStateException("authzen.pdp.client-registration-id names '" + registrationId
+                        + "', but there is no such registration under spring.security.oauth2.client.registration");
+            }
+            if (!AuthorizationGrantType.CLIENT_CREDENTIALS.equals(registration.getAuthorizationGrantType())) {
+                throw new IllegalStateException("The OAuth 2.0 client registration '" + registrationId
+                        + "' of authzen.pdp.client-registration-id must use the client_credentials grant, not "
+                        + registration.getAuthorizationGrantType().getValue());
+            }
+        }
+
         // Not the application's OAuth2AuthorizedClientManager: Spring Security's default one needs
         // the current HTTP request, which the client's own threads do not have
         @Bean
@@ -435,19 +450,6 @@ public class AuthZenAutoConfiguration {
                 + " DPoP proofs of the token requests; remove the application's token response client bean");
     }
 
-    // Without one, the PDP rejects every request, so a registration that cannot be used fails the startup
-    private static void checkRegistration(String registrationId, ClientRegistration registration) {
-        if (registration == null) {
-            throw new IllegalStateException("authzen.pdp.client-registration-id names '" + registrationId
-                    + "', but there is no such registration under spring.security.oauth2.client.registration");
-        }
-        if (!AuthorizationGrantType.CLIENT_CREDENTIALS.equals(registration.getAuthorizationGrantType())) {
-            throw new IllegalStateException("The OAuth 2.0 client registration '" + registrationId
-                    + "' of authzen.pdp.client-registration-id must use the client_credentials grant, not "
-                    + registration.getAuthorizationGrantType().getValue());
-        }
-    }
-
     /** The reactive OAuth 2.0 client, in a class of its own, so that the configuration loads without Reactor. */
     private static final class ReactiveOAuth2Client {
 
@@ -464,7 +466,7 @@ public class AuthZenAutoConfiguration {
             }
             // Spring Boot's repository holds the registrations in memory; another one is waited for
             // as long as a request waits for its credential
-            checkRegistration(registrationId, repository.findByRegistrationId(registrationId)
+            OAuth2ClientConfiguration.checkRegistration(registrationId, repository.findByRegistrationId(registrationId)
                     .block(properties.getPdp().getRequestTimeout()));
             ReactiveOAuth2AuthorizedClientService service = beans
                     .getBeanProvider(ReactiveOAuth2AuthorizedClientService.class)

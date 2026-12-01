@@ -7,6 +7,14 @@ the API.
 
 ## [Unreleased]
 
+### Fixed
+
+- The Spring Boot starter starts without Spring Security's OAuth 2.0 client, which it declares
+  optional. Since 0.3.0, an application without `spring-security-oauth2-client`, for example one
+  whose PDP does not authenticate the PEP or one with a `CredentialProvider` bean of its own, failed
+  at startup with a `NoClassDefFoundError` for `ClientRegistration`
+  ([#144](https://github.com/authzenenforcer/authzen-enforcer/issues/144)).
+
 ## [0.6.0] - 2026-12-01
 
 ### Added
