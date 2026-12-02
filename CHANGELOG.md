@@ -7,6 +7,8 @@ the API.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-02
+
 ### Fixed
 
 - The Spring Boot starter starts without Spring Security's OAuth 2.0 client, which it declares
@@ -324,7 +326,8 @@ First release.
   and propagates the W3C trace context to the PDP.
 - `authzen-enforcer-bom` for aligning the versions of the modules.
 
-[Unreleased]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.3.1...v0.4.0
