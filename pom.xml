@@ -68,7 +68,7 @@
         <!-- Test dependencies -->
         <junit.version>6.1.3</junit.version>
         <reactor.version>3.9.0</reactor.version>
-        <mutiny.version>3.3.1</mutiny.version>
+        <mutiny.version>3.3.2</mutiny.version>
         <testcontainers.version>2.0.5</testcontainers.version>
         <!-- The SLF4J API line of Testcontainers; a 2.x binding would not bind to it -->
         <slf4j-simple.version>1.7.36</slf4j-simple.version>
@@ -76,7 +76,7 @@
              ApplicationContextRunner, whose contexts are AssertJ assert providers, and Jackson, which
              Spring Security's token client needs to read token responses -->
         <assertj.version>3.27.7</assertj.version>
-        <jackson.version>3.1.8</jackson.version>
+        <jackson.version>3.3.0</jackson.version>
 
         <!-- Plugins -->
         <maven-clean-plugin.version>3.5.0</maven-clean-plugin.version>
