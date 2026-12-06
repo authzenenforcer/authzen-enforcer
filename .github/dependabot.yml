@@ -19,6 +19,11 @@ updates:
       # The SLF4J binding of the interop tests follows the SLF4J API that Testcontainers brings
       - dependency-name: "org.slf4j:slf4j-simple"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # AssertJ and Jackson of the interop tests follow the versions Spring Boot manages
+      - dependency-name: "org.assertj:*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "tools.jackson.core:*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   # The Keycloak and Cerbos images of the interop tests; KeycloakPdp and CerbosPdp read them from
   # compose.yaml
   - package-ecosystem: docker-compose
