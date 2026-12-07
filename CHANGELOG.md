@@ -12,8 +12,9 @@ the API.
 - `docs/pdps/janssen.md` describes Janssen Auth Server as the PDP, checked by hand against its
   nightly image of 2026-12-06: connecting with a token that carries the `access_evaluation` scope,
   decisions from an Access Evaluation script, and the behavior seen, including a short-circuit
-  reason that reaches later responses
-  ([#156](https://github.com/authzenenforcer/authzen-enforcer/issues/156)).
+  reason that reaches later responses, fixed in Janssen's `main` after 2.6.1
+  ([#156](https://github.com/authzenenforcer/authzen-enforcer/issues/156),
+  [#158](https://github.com/authzenenforcer/authzen-enforcer/issues/158)).
 
 ## [0.6.1] - 2026-12-02
 

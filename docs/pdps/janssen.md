@@ -60,7 +60,10 @@ in the Janssen documentation.
   responses can carry the same `context.reason`, for other subjects and resources too, until the
   server restarts. This happens when the script returns a shared response, as the sample script
   does for every deny. The decision itself is not affected
-  ([JanssenProject/jans#15975](https://github.com/JanssenProject/jans/issues/15975)).
+  ([JanssenProject/jans#15975](https://github.com/JanssenProject/jans/issues/15975)). Janssen 2.6.1
+  and the nightly image this page was checked against behave this way. The fix
+  ([JanssenProject/jans#15976](https://github.com/JanssenProject/jans/pull/15976)) was merged into
+  Janssen's `main` on 2026-12-07, so the release after 2.6.1 is expected to include it.
 - A `401` from Janssen carries no `WWW-Authenticate` header, which the specification recommends.
   The client does not rely on it.
 
