@@ -20,7 +20,11 @@ class DpopNoncesTest {
             "http://127.0.0.1:8080/a, http://127.0.0.1:8080",
             "https://[::1]:8443/a, https://[::1]:8443"})
     void keysByOrigin(String endpoint, String origin) {
-        assertEquals(origin, DpopNonces.origin(URI.create(endpoint)));
+        DpopNonces nonces = new DpopNonces();
+
+        nonces.put(URI.create(endpoint), "n1");
+
+        assertEquals(Optional.of("n1"), nonces.get(URI.create(origin + "/other")));
     }
 
     @Test

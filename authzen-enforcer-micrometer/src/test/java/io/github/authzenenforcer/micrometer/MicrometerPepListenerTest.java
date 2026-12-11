@@ -35,7 +35,6 @@ import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.OptionalInt;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
@@ -196,9 +195,22 @@ class MicrometerPepListenerTest {
 
     @Test
     void keepsStatusesOfTheHttpRange() {
-        assertEquals("100", MicrometerPepListener.status(OptionalInt.of(100)));
-        assertEquals("599", MicrometerPepListener.status(OptionalInt.of(599)));
-        assertEquals("none", MicrometerPepListener.status(OptionalInt.empty()));
+        MicrometerPepListener listener = MicrometerPepListener.builder(registry).build();
+        for (int status : new int[] {100, 599}) {
+            listener.onAttemptCompleted(AttemptCompleted.builder()
+                    .operation(Operation.EVALUATION)
+                    .endpoint(ENDPOINT)
+                    .method("POST")
+                    .requestId("r" + status)
+                    .attempt(1)
+                    .status(status)
+                    .startTime(Instant.EPOCH)
+                    .duration(Duration.ofMillis(1))
+                    .build());
+        }
+
+        assertEquals(1, registry.get(MicrometerPepListener.ATTEMPTS).tag("status", "100").timer().count());
+        assertEquals(1, registry.get(MicrometerPepListener.ATTEMPTS).tag("status", "599").timer().count());
     }
 
     @Test

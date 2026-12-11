@@ -262,7 +262,7 @@ public final class MicrometerPepListener implements PepListener {
     }
 
     // HTTP/2 lets a PDP send any integer as its status, which must not become a new series each time
-    static String status(OptionalInt status) {
+    private static String status(OptionalInt status) {
         if (status.isEmpty()) {
             return NONE;
         }

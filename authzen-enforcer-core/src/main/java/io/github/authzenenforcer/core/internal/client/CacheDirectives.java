@@ -3,13 +3,6 @@ package io.github.authzenenforcer.core.internal.client;
 import java.net.http.HttpHeaders;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeFormatterBuilder;
-import java.time.format.DateTimeParseException;
-import java.time.temporal.ChronoField;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -28,8 +21,7 @@ import java.util.Optional;
  * once it is stale (RFC 9111 section 4.2.4). A {@code Cache-Control} field with an unterminated
  * quoted string cannot be read reliably and is treated as {@code no-store}.
  *
- * <p>Dates are read in the three forms RFC 9110 section 5.6.7 requires recipients to accept:
- * IMF-fixdate, rfc850 and asctime. Any other date is invalid.
+ * <p>Dates are read as {@link HttpDates} reads them; any other date is invalid.
  *
  * <p>The headers come from the PDP, so parsing never throws.
  */
@@ -37,11 +29,6 @@ final class CacheDirectives {
 
     /** Largest delta-seconds value, as RFC 9111 section 1.2.2 suggests. */
     static final long MAX_SECONDS = 2_147_483_648L;
-
-    private static final DateTimeFormatter IMF_FIXDATE =
-            DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US);
-    private static final DateTimeFormatter ASCTIME =
-            DateTimeFormatter.ofPattern("EEE MMM ppd HH:mm:ss yyyy", Locale.US);
 
     /**
      * What a response says about its own caching.
@@ -103,7 +90,7 @@ final class CacheDirectives {
                 }
             }
         }
-        Optional<Instant> date = single(headers, "Date").flatMap(value -> httpDate(value, now));
+        Optional<Instant> date = single(headers, "Date").flatMap(value -> HttpDates.parse(value, now));
         Optional<Duration> lifetime;
         if (noStore || invalidMaxAge) {
             lifetime = Optional.of(Duration.ZERO);
@@ -122,7 +109,7 @@ final class CacheDirectives {
         if (values.isEmpty()) {
             return Optional.empty();
         }
-        Optional<Instant> expires = values.size() == 1 ? httpDate(values.get(0), now) : Optional.empty();
+        Optional<Instant> expires = values.size() == 1 ? HttpDates.parse(values.get(0), now) : Optional.empty();
         if (expires.isEmpty()) {
             return Optional.of(Duration.ZERO);
         }
@@ -215,41 +202,5 @@ final class CacheDirectives {
             result = Math.min(MAX_SECONDS, result * 10 + (c - '0'));
         }
         return result;
-    }
-
-    /** Parses an HTTP-date in IMF-fixdate, rfc850 or asctime form; empty if it is none of them. */
-    static Optional<Instant> httpDate(String value, Instant now) {
-        String text = value.trim();
-        try {
-            return Optional.of(ZonedDateTime.parse(text, IMF_FIXDATE.withZone(ZoneOffset.UTC)).toInstant());
-        } catch (DateTimeParseException e) {
-            // Try the obsolete forms
-        }
-        try {
-            return Optional.of(LocalDateTime.parse(text, ASCTIME).toInstant(ZoneOffset.UTC));
-        } catch (DateTimeParseException e) {
-            // Try rfc850
-        }
-        return rfc850(text, now);
-    }
-
-    // A two-digit year more than 50 years ahead is the most recent past year with those digits
-    private static Optional<Instant> rfc850(String text, Instant now) {
-        int nowYear = now.atZone(ZoneOffset.UTC).getYear();
-        for (int century : new int[] {nowYear / 100 * 100, nowYear / 100 * 100 - 100}) {
-            try {
-                LocalDateTime parsed = LocalDateTime.parse(text, new DateTimeFormatterBuilder()
-                        .appendPattern("EEEE, dd-MMM-")
-                        .appendValueReduced(ChronoField.YEAR, 2, 2, century)
-                        .appendPattern(" HH:mm:ss 'GMT'")
-                        .toFormatter(Locale.US));
-                if (parsed.getYear() <= nowYear + 50) {
-                    return Optional.of(parsed.toInstant(ZoneOffset.UTC));
-                }
-            } catch (DateTimeParseException e) {
-                // Not this century; the weekday may only match the previous one
-            }
-        }
-        return Optional.empty();
     }
 }

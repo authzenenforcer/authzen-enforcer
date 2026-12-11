@@ -83,7 +83,7 @@ final class DpopNonces {
     }
 
     // RFC 6454 origin: scheme, host and port, with the default port made explicit
-    static String origin(URI endpoint) {
+    private static String origin(URI endpoint) {
         String scheme = endpoint.getScheme().toLowerCase(Locale.ROOT);
         int port = endpoint.getPort();
         if (port == -1) {
