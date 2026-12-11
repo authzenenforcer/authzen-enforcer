@@ -239,6 +239,32 @@ class DpopTokenRequestInterceptorTest {
         }
     }
 
+    @Test
+    void refusesATokenResponseLongerThanTheLimit() {
+        try (FakeTokenEndpoint tokens = new FakeTokenEndpoint()) {
+            tokens.tokenType("DPoP");
+            OAuth2AccessTokenResponseClient<OAuth2ClientCredentialsGrantRequest> client =
+                    DpopTokenRequestInterceptor.tokenResponseClient(requests, Duration.ofSeconds(5),
+                            Duration.ofSeconds(5));
+            OAuth2ClientCredentialsGrantRequest grant = new OAuth2ClientCredentialsGrantRequest(registration(tokens));
+
+            tokens.padding(BoundedResponseInterceptor.MAX_BODY - 200);
+            assertEquals("t1", client.getTokenResponse(grant).getAccessToken().getTokenValue());
+
+            tokens.padding(BoundedResponseInterceptor.MAX_BODY);
+            assertThrows(RuntimeException.class, () -> client.getTokenResponse(grant));
+        }
+    }
+
+    private static ClientRegistration registration(FakeTokenEndpoint tokens) {
+        return ClientRegistration.withRegistrationId("pdp")
+                .clientId("pep")
+                .clientSecret(UUID.randomUUID().toString())
+                .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
+                .tokenUri(tokens.tokenUri())
+                .build();
+    }
+
     private static MockClientHttpRequest request() {
         return new MockClientHttpRequest(HttpMethod.POST, TOKEN_URI);
     }
