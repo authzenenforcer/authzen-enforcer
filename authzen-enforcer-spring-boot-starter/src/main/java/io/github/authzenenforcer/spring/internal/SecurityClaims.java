@@ -95,7 +95,7 @@ final class SecurityClaims {
 
     private static final class ResourceServer {
 
-        static Map<String, Object> claims(Authentication authentication) {
+        private static Map<String, Object> claims(Authentication authentication) {
             // A JWT or an introspected opaque token
             return authentication instanceof AbstractOAuth2TokenAuthenticationToken<?> token
                     ? token.getTokenAttributes()
@@ -105,7 +105,7 @@ final class SecurityClaims {
 
     private static final class OAuth2Core {
 
-        static Map<String, Object> attributes(Authentication authentication) {
+        private static Map<String, Object> attributes(Authentication authentication) {
             // Such as the user of an OAuth 2.0 or OpenID Connect login
             return authentication.getPrincipal() instanceof OAuth2AuthenticatedPrincipal principal
                     ? principal.getAttributes()

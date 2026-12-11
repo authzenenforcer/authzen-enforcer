@@ -43,7 +43,7 @@ final class LimitedBodyHandler implements HttpResponse.BodyHandler<byte[]> {
         private final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         private Flow.Subscription subscription;
 
-        LimitedBodySubscriber(int maxBytes) {
+        private LimitedBodySubscriber(int maxBytes) {
             this.maxBytes = maxBytes;
         }
 

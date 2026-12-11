@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 final class DpopNonces {
 
     /** Longest nonce kept; RFC 9449 sets no limit, but every proof carries it. */
-    static final int MAX_NONCE_LENGTH = 1024;
+    private static final int MAX_NONCE_LENGTH = 1024;
 
     static final int MAX_ORIGINS = 32;
 
@@ -83,7 +83,7 @@ final class DpopNonces {
     }
 
     // RFC 6454 origin: scheme, host and port, with the default port made explicit
-    static String origin(URI endpoint) {
+    private static String origin(URI endpoint) {
         String scheme = endpoint.getScheme().toLowerCase(Locale.ROOT);
         int port = endpoint.getPort();
         if (port == -1) {

@@ -64,7 +64,7 @@ final class Urls {
      * {@code localhost}, an IPv4 address in {@code 127.0.0.0/8} or the IPv6 loopback address.
      * A name such as {@code 127.example.com} is not loopback.
      */
-    static boolean isLoopback(String host) {
+    private static boolean isLoopback(String host) {
         String name = host.toLowerCase(Locale.ROOT);
         if (name.equals("localhost")) {
             return true;

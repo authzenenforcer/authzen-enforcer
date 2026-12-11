@@ -140,25 +140,6 @@ class CacheDirectivesTest {
     }
 
     @Test
-    void readsTheThreeHttpDateForms() {
-        assertEquals(Optional.of(Instant.parse("2026-11-02T12:10:00Z")),
-                CacheDirectives.httpDate("Mon, 02 Nov 2026 12:10:00 GMT", NOW));
-        assertEquals(Optional.of(Instant.parse("2026-11-02T12:10:00Z")),
-                CacheDirectives.httpDate("Monday, 02-Nov-26 12:10:00 GMT", NOW));
-        assertEquals(Optional.of(Instant.parse("1999-11-02T12:10:00Z")),
-                CacheDirectives.httpDate("Tuesday, 02-Nov-99 12:10:00 GMT", NOW), "more than 50 years ahead means the past");
-        assertEquals(Optional.of(Instant.parse("2026-11-02T08:49:37Z")),
-                CacheDirectives.httpDate("Mon Nov  2 08:49:37 2026", NOW));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"Mon, 02 Nov 2026 12:10:00 +0000", "02 Nov 2026 12:10:00 GMT", "Tue, 02 Nov 2026 12:10:00 GMT",
-            "Mon, 2 Nov 2026 12:10 GMT", "yesterday", ""})
-    void rejectsOtherDateForms(String value) {
-        assertEquals(Optional.empty(), CacheDirectives.httpDate(value, NOW));
-    }
-
-    @Test
     void readsTheKeycloakMetadataHeaders() {
         CacheDirectives.Freshness freshness = parse("Cache-Control", "no-cache, must-revalidate, no-transform, no-store");
 

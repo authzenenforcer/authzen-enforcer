@@ -107,11 +107,11 @@ public final class MicrometerPepListener implements PepListener {
      */
     public static final String ENFORCEMENTS = "authzen.enforcements";
 
-    static final String NONE = "none";
+    private static final String NONE = "none";
 
-    static final String CANCELLED = "cancelled";
+    private static final String CANCELLED = "cancelled";
 
-    static final String INVALID = "invalid";
+    private static final String INVALID = "invalid";
 
     // The breaker gauges listeners registered, per registry, so that a second listener whose gauges
     // would silently show the first one's states is rejected. A gauge removed from the registry is
@@ -262,7 +262,7 @@ public final class MicrometerPepListener implements PepListener {
     }
 
     // HTTP/2 lets a PDP send any integer as its status, which must not become a new series each time
-    static String status(OptionalInt status) {
+    private static String status(OptionalInt status) {
         if (status.isEmpty()) {
             return NONE;
         }

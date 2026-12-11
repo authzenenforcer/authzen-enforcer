@@ -260,7 +260,7 @@ final class DataBinding {
 
         private final Class<?> containingClass;
 
-        ContainedMethod(Method method, Class<?> containingClass) {
+        private ContainedMethod(Method method, Class<?> containingClass) {
             super(method);
             this.containingClass = containingClass;
         }

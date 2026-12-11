@@ -116,7 +116,7 @@ public final class DpopTokenRequestInterceptor implements ClientHttpRequestInter
         private final ClientHttpResponse response;
         private final byte[] body;
 
-        Buffered(ClientHttpResponse response, byte[] body) {
+        private Buffered(ClientHttpResponse response, byte[] body) {
             this.response = response;
             this.body = body;
         }

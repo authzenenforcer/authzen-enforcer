@@ -18,7 +18,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * Checks of received metadata. The discovery flow is tested against a fake PDP in
  * {@code AuthZenClientDiscoveryTest}.
  */
-class MetadataResolverTest {
+class MetadataVerifierTest {
 
     private static final URI IDENTIFIER = URI.create("https://pdp.example.com/tenant1");
     private static final URI LOCATION = URI.create("https://pdp.example.com/.well-known/authzen-configuration/tenant1");
@@ -35,7 +35,7 @@ class MetadataResolverTest {
                 .accessEvaluationsEndpoint(URI.create("https://other.example.com/evaluations"))
                 .build();
 
-        assertSame(metadata, MetadataResolver.verify(metadata, IDENTIFIER, LOCATION));
+        assertSame(metadata, MetadataVerifier.verify(metadata, IDENTIFIER, LOCATION));
     }
 
     @ParameterizedTest
@@ -48,7 +48,7 @@ class MetadataResolverTest {
     void rejectsMetadataOfAnotherIdentifier(String identifier) {
         PdpMetadata metadata = metadata().policyDecisionPoint(identifier).build();
 
-        assertThrows(PdpProtocolException.class, () -> MetadataResolver.verify(metadata, IDENTIFIER, LOCATION));
+        assertThrows(PdpProtocolException.class, () -> MetadataVerifier.verify(metadata, IDENTIFIER, LOCATION));
     }
 
     @ParameterizedTest
@@ -63,8 +63,8 @@ class MetadataResolverTest {
         PdpMetadata evaluation = metadata().accessEvaluationEndpoint(URI.create(endpoint)).build();
         PdpMetadata search = metadata().searchActionEndpoint(URI.create(endpoint)).build();
 
-        assertThrows(PdpProtocolException.class, () -> MetadataResolver.verify(evaluation, IDENTIFIER, LOCATION));
-        assertThrows(PdpProtocolException.class, () -> MetadataResolver.verify(search, IDENTIFIER, LOCATION));
+        assertThrows(PdpProtocolException.class, () -> MetadataVerifier.verify(evaluation, IDENTIFIER, LOCATION));
+        assertThrows(PdpProtocolException.class, () -> MetadataVerifier.verify(search, IDENTIFIER, LOCATION));
     }
 
     @Test
@@ -72,7 +72,7 @@ class MetadataResolverTest {
         PdpMetadata metadata = metadata().policyDecisionPoint("https://evil.example\r\n2026-11-02 INFO forged").build();
 
         PdpProtocolException e = assertThrows(PdpProtocolException.class,
-                () -> MetadataResolver.verify(metadata, IDENTIFIER, LOCATION));
+                () -> MetadataVerifier.verify(metadata, IDENTIFIER, LOCATION));
         assertFalse(e.getMessage().contains("\r") || e.getMessage().contains("\n"), e.getMessage());
         assertTrue(e.getMessage().contains("https://evil.example\\u000d\\u000a2026-11-02 INFO forged"));
     }
@@ -85,6 +85,6 @@ class MetadataResolverTest {
                 .accessEvaluationEndpoint(URI.create("http://127.0.0.1:8080/realms/demo/authzen/access/v1/evaluation"))
                 .build();
 
-        assertSame(metadata, MetadataResolver.verify(metadata, identifier, LOCATION));
+        assertSame(metadata, MetadataVerifier.verify(metadata, identifier, LOCATION));
     }
 }

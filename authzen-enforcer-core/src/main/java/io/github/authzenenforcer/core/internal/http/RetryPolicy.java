@@ -113,7 +113,7 @@ final class RetryPolicy {
         return elapsed.compareTo(budget) < 0;
     }
 
-    static boolean isTransient(Throwable error) {
+    private static boolean isTransient(Throwable error) {
         if (error instanceof HttpConnectTimeoutException) {
             return true;
         }

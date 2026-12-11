@@ -70,19 +70,19 @@ public final class PdpTransport {
     public static final String TRACESTATE_HEADER = "tracestate";
 
     /** Maximum response body size in bytes, matching the parser's input limit. */
-    static final int MAX_RESPONSE_BYTES = JsonParser.DEFAULT_MAX_LENGTH;
+    private static final int MAX_RESPONSE_BYTES = JsonParser.DEFAULT_MAX_LENGTH;
 
     // Longer timeouts would overflow the deadline arithmetic; they are treated as this one, about 146 years
     private static final Duration MAX_TIMEOUT = Duration.ofNanos(Long.MAX_VALUE / 2);
 
     /** The header with the DPoP proof (RFC 9449 section 4.1). */
-    static final String DPOP_HEADER = "DPoP";
+    private static final String DPOP_HEADER = "DPoP";
 
     /** The header with the PDP's next DPoP nonce (RFC 9449 section 8.1). */
-    static final String DPOP_NONCE_HEADER = "DPoP-Nonce";
+    private static final String DPOP_NONCE_HEADER = "DPoP-Nonce";
 
     /** How often a request is repeated for a new DPoP nonce; once, and once more if it rotated. */
-    static final int MAX_NONCE_REPEATS = 2;
+    private static final int MAX_NONCE_REPEATS = 2;
 
     // A compact JWS of three base64url parts; it also stops header injection
     private static final Pattern COMPACT_JWS = Pattern.compile("[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+");
@@ -580,7 +580,7 @@ public final class PdpTransport {
     private record Call(URI endpoint, boolean get, String json, long startNanos, CallTrace trace,
             Cancellation cancellation) {
 
-        Duration elapsed() {
+        private Duration elapsed() {
             return Duration.ofNanos(System.nanoTime() - startNanos);
         }
     }
@@ -588,18 +588,18 @@ public final class PdpTransport {
     /** How often a call was repeated so far, for each reason. */
     private record Repeats(int retries, boolean refreshed, int nonceRepeats, String nonce) {
 
-        static final Repeats NONE = new Repeats(0, false, 0, null);
+        private static final Repeats NONE = new Repeats(0, false, 0, null);
 
-        Repeats withRetry() {
+        private Repeats withRetry() {
             return new Repeats(retries + 1, refreshed, nonceRepeats, null);
         }
 
-        Repeats withRefresh() {
+        private Repeats withRefresh() {
             return new Repeats(retries, true, nonceRepeats, null);
         }
 
         // The nonce is for the next exchange only; later ones read the store
-        Repeats withNonce(String next) {
+        private Repeats withNonce(String next) {
             return new Repeats(retries, refreshed, nonceRepeats + 1, next);
         }
     }
@@ -615,22 +615,22 @@ public final class PdpTransport {
         private Optional<String> nonce = Optional.empty();
         private String proof;
 
-        Exchange(URI endpoint, boolean get, String json, String requestId) {
+        private Exchange(URI endpoint, boolean get, String json, String requestId) {
             this.endpoint = endpoint;
             this.get = get;
             this.json = json;
             this.requestId = requestId;
         }
 
-        boolean isGet() {
+        private boolean isGet() {
             return get;
         }
 
-        String method() {
+        private String method() {
             return get ? "GET" : "POST";
         }
 
-        HttpRequest request(AccessCredential credential, Duration timeout, TraceContext trace) {
+        private HttpRequest request(AccessCredential credential, Duration timeout, TraceContext trace) {
             HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint)
                     .timeout(timeout)
                     .header("Accept", JSON)
@@ -655,7 +655,7 @@ public final class PdpTransport {
             return builder.build();
         }
 
-        AttemptCompleted.Builder attempt(Instant startTime, Duration duration, TracerHook.TracedExchange traced) {
+        private AttemptCompleted.Builder attempt(Instant startTime, Duration duration, TracerHook.TracedExchange traced) {
             AttemptCompleted.Builder attempt = AttemptCompleted.builder()
                     .endpoint(endpoint)
                     .method(method())
@@ -665,7 +665,7 @@ public final class PdpTransport {
             return traced != null ? attempt.exchangeSpan(traced.span()) : attempt;
         }
 
-        String suffix() {
+        private String suffix() {
             return " (" + REQUEST_ID_HEADER + " " + requestId + ")";
         }
     }

@@ -71,7 +71,7 @@ final class PagePublisher<R, T> implements Flow.Publisher<T> {
         private Iterator<T> page = Collections.emptyIterator();
         private boolean fetching;
 
-        PageSubscription(Flow.Subscriber<? super T> subscriber, PageCursor<R, T> cursor) {
+        private PageSubscription(Flow.Subscriber<? super T> subscriber, PageCursor<R, T> cursor) {
             this.subscriber = subscriber;
             this.cursor = cursor;
         }
