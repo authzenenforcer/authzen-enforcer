@@ -97,18 +97,18 @@ public final class Jose {
         private final byte[] der;
         private int position;
 
-        Reader(byte[] der) {
+        private Reader(byte[] der) {
             this.der = der;
         }
 
-        int next() {
+        private int next() {
             if (position >= der.length) {
                 throw new IllegalArgumentException("Invalid DER signature: truncated");
             }
             return der[position++] & 0xFF;
         }
 
-        void expect(int tag) {
+        private void expect(int tag) {
             if (next() != tag) {
                 throw new IllegalArgumentException("Invalid DER signature: unexpected tag");
             }
@@ -116,7 +116,7 @@ public final class Jose {
 
         // Short form, or the long form with one byte for lengths of 128 to 255; anything else is
         // never needed for P-256 and P-384 and is not minimal DER
-        int length() {
+        private int length() {
             int first = next();
             if (first < 0x80) {
                 return first;
@@ -131,7 +131,7 @@ public final class Jose {
             throw new IllegalArgumentException("Invalid DER signature: unsupported length");
         }
 
-        void integer(byte[] target, int offset, int length) {
+        private void integer(byte[] target, int offset, int length) {
             expect(INTEGER);
             int size = length();
             if (size == 0 || size > der.length - position) {

@@ -41,8 +41,8 @@ import java.util.Set;
  */
 final class Expressions {
 
-    static final String REQUEST = "request";
-    static final String CLAIMS = "claims";
+    private static final String REQUEST = "request";
+    private static final String CLAIMS = "claims";
 
     private static final Set<String> REQUEST_PROPERTIES = Set.of("method", "remoteAddr");
     private static final Set<String> REQUEST_METHODS = Set.of("header", "parameter");

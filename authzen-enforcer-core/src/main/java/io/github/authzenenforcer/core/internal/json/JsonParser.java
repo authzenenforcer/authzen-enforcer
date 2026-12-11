@@ -91,11 +91,11 @@ public final class JsonParser {
         private int pos;
         private int depth;
 
-        Reader(String in) {
+        private Reader(String in) {
             this.in = in;
         }
 
-        Object readDocument() {
+        private Object readDocument() {
             if (!in.isEmpty() && in.charAt(0) == BYTE_ORDER_MARK) {
                 pos = 1;
             }

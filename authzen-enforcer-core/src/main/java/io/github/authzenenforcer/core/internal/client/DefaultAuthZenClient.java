@@ -68,16 +68,16 @@ public final class DefaultAuthZenClient implements AuthZenClient {
     static final String EVALUATION_PATH = "/access/v1/evaluation";
 
     /** Default path of the Access Evaluations endpoint below the PDP URL. */
-    static final String EVALUATIONS_PATH = "/access/v1/evaluations";
+    private static final String EVALUATIONS_PATH = "/access/v1/evaluations";
 
     /** Default path of the Subject Search endpoint below the PDP URL. */
-    static final String SEARCH_SUBJECT_PATH = "/access/v1/search/subject";
+    private static final String SEARCH_SUBJECT_PATH = "/access/v1/search/subject";
 
     /** Default path of the Resource Search endpoint below the PDP URL. */
-    static final String SEARCH_RESOURCE_PATH = "/access/v1/search/resource";
+    private static final String SEARCH_RESOURCE_PATH = "/access/v1/search/resource";
 
     /** Default path of the Action Search endpoint below the PDP URL. */
-    static final String SEARCH_ACTION_PATH = "/access/v1/search/action";
+    private static final String SEARCH_ACTION_PATH = "/access/v1/search/action";
 
     private static final String SUBJECT_SEARCH = "Subject search";
     private static final String RESOURCE_SEARCH = "Resource search";
@@ -134,7 +134,7 @@ public final class DefaultAuthZenClient implements AuthZenClient {
             BiFunction<R, PepTracer.CallParent, CompletableFuture<SearchResponse<T>>> call,
             Function<R, Optional<PageRequest>> page, BiFunction<R, String, R> withToken) {
 
-        PageCursor<R, T> cursor(R request, PaginationOptions options) {
+        private PageCursor<R, T> cursor(R request, PaginationOptions options) {
             return new PageCursor<>(operation, request, page.apply(request).flatMap(PageRequest::getToken),
                     withToken, options);
         }
@@ -326,10 +326,10 @@ public final class DefaultAuthZenClient implements AuthZenClient {
     /** The log action of the breaker, run once the caller's future has completed. */
     private static final class BreakerLog implements Runnable {
 
-        static final Runnable NONE = () -> { };
+        private static final Runnable NONE = () -> { };
 
         // Written by the transport's completion before the result completes, read after it
-        volatile Runnable action = NONE;
+        private volatile Runnable action = NONE;
 
         @Override
         public void run() {

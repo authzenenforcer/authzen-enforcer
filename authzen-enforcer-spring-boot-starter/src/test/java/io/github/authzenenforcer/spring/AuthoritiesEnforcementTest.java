@@ -45,8 +45,11 @@ class AuthoritiesEnforcementTest {
 
     private static final FakePdp PDP = new FakePdp();
 
-    @Autowired
-    private MockMvc mvc;
+    private final MockMvc mvc;
+
+    AuthoritiesEnforcementTest(@Autowired MockMvc mvc) {
+        this.mvc = mvc;
+    }
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {

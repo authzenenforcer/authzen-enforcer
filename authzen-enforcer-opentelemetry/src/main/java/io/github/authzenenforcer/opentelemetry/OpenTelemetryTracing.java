@@ -269,9 +269,9 @@ public final class OpenTelemetryTracing implements PepTracer {
     /** The context that was current where a search over all pages was started. */
     private static final class OtelCallParent implements CallParent {
 
-        final Context context;
+        private final Context context;
 
-        OtelCallParent(Context context) {
+        private OtelCallParent(Context context) {
             this.context = context;
         }
     }
@@ -279,11 +279,11 @@ public final class OpenTelemetryTracing implements PepTracer {
     /** The span of a call, with the spans of its exchanges. */
     private static final class OtelCallSpan implements CallSpan {
 
-        final Span span;
-        final TraceContext context;
-        final List<OtelExchangeSpan> exchanges = new CopyOnWriteArrayList<>();
+        private final Span span;
+        private final TraceContext context;
+        private final List<OtelExchangeSpan> exchanges = new CopyOnWriteArrayList<>();
 
-        OtelCallSpan(Span span, TraceContext context) {
+        private OtelCallSpan(Span span, TraceContext context) {
             this.span = span;
             this.context = context;
         }
@@ -297,16 +297,16 @@ public final class OpenTelemetryTracing implements PepTracer {
     /** The span of an exchange, which is ended once, by its event or by its call. */
     private static final class OtelExchangeSpan implements ExchangeSpan {
 
-        final Span span;
-        final TraceContext context;
+        private final Span span;
+        private final TraceContext context;
         private final AtomicBoolean ended = new AtomicBoolean();
 
-        OtelExchangeSpan(Span span, TraceContext context) {
+        private OtelExchangeSpan(Span span, TraceContext context) {
             this.span = span;
             this.context = context;
         }
 
-        void end(Instant time) {
+        private void end(Instant time) {
             if (ended.compareAndSet(false, true)) {
                 span.end(time);
             }

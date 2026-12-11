@@ -207,7 +207,7 @@ public final class PermissionHandlerAdapter implements HandlerAdapter, Ordered {
 
         private final transient EnforcementResult result;
 
-        Refusal(EnforcementResult result) {
+        private Refusal(EnforcementResult result) {
             super("Refused without asking the PDP", null, false, false);
             this.result = result;
         }

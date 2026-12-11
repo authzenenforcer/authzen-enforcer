@@ -115,11 +115,11 @@ final class CredentialWaits {
     /** The requests waiting for one stage. */
     private static final class Waiters {
 
-        final StageKey key;
+        private final StageKey key;
         // Guarded by the lock of the enclosing instance
-        final Set<CompletableFuture<Object>> futures = new HashSet<>();
+        private final Set<CompletableFuture<Object>> futures = new HashSet<>();
 
-        Waiters(StageKey key) {
+        private Waiters(StageKey key) {
             this.key = key;
         }
     }
@@ -129,7 +129,7 @@ final class CredentialWaits {
 
         private final int hash;
 
-        StageKey(Object stage, ReferenceQueue<Object> queue) {
+        private StageKey(Object stage, ReferenceQueue<Object> queue) {
             super(stage, queue);
             this.hash = System.identityHashCode(stage);
         }

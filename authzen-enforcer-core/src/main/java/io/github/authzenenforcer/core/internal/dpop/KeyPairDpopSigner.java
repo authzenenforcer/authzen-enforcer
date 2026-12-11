@@ -170,13 +170,13 @@ public final class KeyPairDpopSigner implements DpopSigner {
         private final int coordinateSize;
         private final boolean rsa;
 
-        Algorithm(String jdkName, int coordinateSize, boolean rsa) {
+        private Algorithm(String jdkName, int coordinateSize, boolean rsa) {
             this.jdkName = jdkName;
             this.coordinateSize = coordinateSize;
             this.rsa = rsa;
         }
 
-        Signature signature() throws GeneralSecurityException {
+        private Signature signature() throws GeneralSecurityException {
             Signature signature = Signature.getInstance(jdkName);
             if (this == PS256) {
                 // RFC 7518 section 3.5: SHA-256, MGF1 with SHA-256, a salt as long as the hash
@@ -195,14 +195,14 @@ public final class KeyPairDpopSigner implements DpopSigner {
         private final int size;
         private final Algorithm algorithm;
 
-        Curve(String name, String jdkName, int size, Algorithm algorithm) {
+        private Curve(String name, String jdkName, int size, Algorithm algorithm) {
             this.name = name;
             this.jdkName = jdkName;
             this.size = size;
             this.algorithm = algorithm;
         }
 
-        static Curve of(ECParameterSpec params) {
+        private static Curve of(ECParameterSpec params) {
             for (Curve curve : values()) {
                 if (curve.matches(params)) {
                     return curve;

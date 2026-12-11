@@ -551,13 +551,13 @@ public final class Enforcer {
         private final EnforcementResult result;
         private final Set<String> explicitResourceProperties;
 
-        Inferred(EvaluationRequest evaluation, EnforcementResult result) {
+        private Inferred(EvaluationRequest evaluation, EnforcementResult result) {
             this.evaluation = evaluation;
             this.result = result;
             this.explicitResourceProperties = Set.of();
         }
 
-        Inferred(EvaluationRequest evaluation, Set<String> explicitResourceProperties) {
+        private Inferred(EvaluationRequest evaluation, Set<String> explicitResourceProperties) {
             this.evaluation = evaluation;
             this.result = null;
             this.explicitResourceProperties = explicitResourceProperties;

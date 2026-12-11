@@ -457,7 +457,7 @@ public class AuthZenAutoConfiguration {
         }
 
         // As the servlet one: not the application's manager, whose default needs the current exchange
-        static CredentialProvider credentials(String registrationId, AuthZenProperties properties,
+        private static CredentialProvider credentials(String registrationId, AuthZenProperties properties,
                 ConfigurableListableBeanFactory beans, DpopProofProvider proofs) {
             ReactiveClientRegistrationRepository repository =
                     beans.getBeanProvider(ReactiveClientRegistrationRepository.class).getIfAvailable();

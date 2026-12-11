@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 final class DpopNonces {
 
     /** Longest nonce kept; RFC 9449 sets no limit, but every proof carries it. */
-    static final int MAX_NONCE_LENGTH = 1024;
+    private static final int MAX_NONCE_LENGTH = 1024;
 
     static final int MAX_ORIGINS = 32;
 
