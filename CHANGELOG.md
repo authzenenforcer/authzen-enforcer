@@ -28,6 +28,9 @@ the API.
 - When an inference component throws, the enforcer logs only the types of the exception and its
   causes at debug level too, as `docs/enforcement.md` states for failed requests; the message may
   hold claim values ([#165](https://github.com/authzenenforcer/authzen-enforcer/issues/165)).
+- Spring Boot: the servlet token client that the starter builds for DPoP reads at most 256 KiB of a
+  token response, as the reactive one does, and fails the token request on a longer one
+  ([#166](https://github.com/authzenenforcer/authzen-enforcer/issues/166)).
 - `docs/security-model.md` lists the `Authorization: DPoP` and `DPoP` headers that a DPoP credential
   sends ([#163](https://github.com/authzenenforcer/authzen-enforcer/issues/163)).
 

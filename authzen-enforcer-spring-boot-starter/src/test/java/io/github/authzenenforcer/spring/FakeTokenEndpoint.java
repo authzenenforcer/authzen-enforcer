@@ -28,6 +28,7 @@ public final class FakeTokenEndpoint implements AutoCloseable {
     private long expiresIn = 300;
     private String tokenType = "Bearer";
     private int status = 200;
+    private int padding;
     private String requiredNonce;
     private CountDownLatch entered;
     private CountDownLatch release;
@@ -80,6 +81,15 @@ public final class FakeTokenEndpoint implements AutoCloseable {
      */
     public synchronized void tokenType(String tokenType) {
         this.tokenType = tokenType;
+    }
+
+    /**
+     * Pads the token responses from now on with a member of this many characters.
+     *
+     * @param characters the length of the padding
+     */
+    public synchronized void padding(int characters) {
+        this.padding = characters;
     }
 
     /**
@@ -158,7 +168,8 @@ public final class FakeTokenEndpoint implements AutoCloseable {
                 answerStatus = status;
                 answer = status == 200
                         ? "{\"access_token\":\"t" + (++issued) + "\",\"token_type\":\"" + tokenType
-                                + "\",\"expires_in\":" + expiresIn + "}"
+                                + "\",\"expires_in\":" + expiresIn
+                                + (padding > 0 ? ",\"padding\":\"" + "x".repeat(padding) + "\"" : "") + "}"
                         : "{\"error\":\"invalid_client\"}";
             }
         }

@@ -6,12 +6,17 @@ import io.github.authzenenforcer.core.auth.DpopProofProvider;
 import io.github.authzenenforcer.core.auth.DpopSigner;
 import io.github.authzenenforcer.core.auth.SignerDpopProofProvider;
 import io.github.authzenenforcer.spring.DpopProofs;
+import io.github.authzenenforcer.spring.FakeTokenEndpoint;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.buffer.DefaultDataBufferFactory;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.client.endpoint.OAuth2ClientCredentialsGrantRequest;
+import org.springframework.security.oauth2.client.endpoint.ReactiveOAuth2AccessTokenResponseClient;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
@@ -26,6 +31,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -230,6 +236,29 @@ class DpopTokenRequestFilterTest {
         assertThrows(DpopException.class, () -> new DpopTokenRequestFilter(new DpopTokenRequests(empty))
                 .filter(request(), exchange).block(TIMEOUT));
         assertTrue(sentProofs.isEmpty());
+    }
+
+    @Test
+    void refusesATokenResponseLongerThanTheCodecLimit() {
+        try (FakeTokenEndpoint tokens = new FakeTokenEndpoint()) {
+            tokens.tokenType("DPoP");
+            ReactiveOAuth2AccessTokenResponseClient<OAuth2ClientCredentialsGrantRequest> client =
+                    DpopTokenRequestFilter.tokenResponseClient(requests);
+            OAuth2ClientCredentialsGrantRequest grant = new OAuth2ClientCredentialsGrantRequest(
+                    ClientRegistration.withRegistrationId("pdp")
+                            .clientId("pep")
+                            .clientSecret(UUID.randomUUID().toString())
+                            .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
+                            .tokenUri(tokens.tokenUri())
+                            .build());
+
+            // The servlet token client has the same limit
+            tokens.padding(BoundedResponseInterceptor.MAX_BODY - 200);
+            assertEquals("t1", client.getTokenResponse(grant).block(TIMEOUT).getAccessToken().getTokenValue());
+
+            tokens.padding(BoundedResponseInterceptor.MAX_BODY);
+            assertThrows(RuntimeException.class, () -> client.getTokenResponse(grant).block(TIMEOUT));
+        }
     }
 
     private static ClientRequest request() {

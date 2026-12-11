@@ -105,9 +105,9 @@ spring:
   client. If the token request fails, or takes longer than `authzen.pdp.request-timeout`, the
   requests waiting for it fail without being sent, and the next request starts another token
   request. The thread that sent the hung one stays blocked until the token client gives up, and
-  Spring Security's default token client sets no timeout: give the application an
-  `OAuth2AccessTokenResponseClient<OAuth2ClientCredentialsGrantRequest>` bean whose `RestClient`
-  has connect and read timeouts.
+  Spring Security's default token client sets no timeout and reads a token response of any size:
+  give the application an `OAuth2AccessTokenResponseClient<OAuth2ClientCredentialsGrantRequest>`
+  bean whose `RestClient` has connect and read timeouts and limits the size of the response.
 - The token is stored in the application's `OAuth2AuthorizedClientService`, under the principal
   `authzen-enforcer`. An `OAuth2AccessTokenResponseClient<OAuth2ClientCredentialsGrantRequest>` bean
   of the application obtains it, if there is one, for example to authenticate the client with
@@ -157,7 +157,8 @@ DpopSigner pepSigner() {
   the request, so that the PEP never sends an unbound token in place of a bound one.
 - The starter's own token client sends the proofs. The servlet one uses `authzen.pdp.connect-timeout`
   and `authzen.pdp.request-timeout` as its connect and read timeouts; a reactive token request is
-  cancelled after `authzen.pdp.request-timeout`, as without DPoP. An application's
+  cancelled after `authzen.pdp.request-timeout`, as without DPoP. Both read at most 256 KiB of a
+  token response and fail the token request on a longer one. An application's
   `OAuth2AccessTokenResponseClient` or `ReactiveOAuth2AccessTokenResponseClient` bean therefore
   fails the startup, as do a `DpopSigner` and a `DpopProofProvider` bean together.
 - The starter reads a `DpopSigner` bean's algorithm and key once, at startup, so the bean must keep
