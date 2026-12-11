@@ -101,4 +101,11 @@ class SubjectTest {
 
         assertEquals("Subject{type=user, id=***, properties={email=***, ip_address=***}}", subject.toString());
     }
+
+    @Test
+    void escapesControlCharactersInToString() {
+        Subject subject = Subject.builder().type("user\nforged").id("alice").property("ro\rles", "admin").build();
+
+        assertEquals("Subject{type=user\\u000aforged, id=***, properties={ro\\u000dles=***}}", subject.toString());
+    }
 }

@@ -1,5 +1,7 @@
 package io.github.authzenenforcer.core.model;
 
+import io.github.authzenenforcer.core.internal.text.LogText;
+
 import java.util.Map;
 import java.util.StringJoiner;
 
@@ -21,7 +23,7 @@ final class Redaction {
     static String maskValues(Map<String, ?> object) {
         StringJoiner joiner = new StringJoiner(", ", "{", "}");
         for (String name : object.keySet()) {
-            joiner.add(name + "=" + MASK);
+            joiner.add(LogText.of(name) + "=" + MASK);
         }
         return joiner.toString();
     }

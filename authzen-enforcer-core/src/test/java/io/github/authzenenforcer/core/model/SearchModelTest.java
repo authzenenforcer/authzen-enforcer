@@ -208,6 +208,15 @@ class SearchModelTest {
         assertTrue(ActionSearchRequest.of(ALICE, ACCOUNT).toString().startsWith("ActionSearchRequest{"));
     }
 
+    @Test
+    void escapesControlCharactersOfTheSearchedTypesInToString() {
+        String subjects = SubjectSearchRequest.of("user\nforged", READ, ACCOUNT).toString();
+        String resources = ResourceSearchRequest.of(ALICE, READ, "account\nforged").toString();
+
+        assertTrue(subjects.contains("subjectType=user\\u000aforged"), subjects);
+        assertTrue(resources.contains("resourceType=account\\u000aforged"), resources);
+    }
+
     private static void assertEqualOnlyToItself(Object value, List<Object> others) {
         assertEquals(value, value);
         for (Object other : others) {

@@ -1,6 +1,7 @@
 package io.github.authzenenforcer.core.model;
 
 import io.github.authzenenforcer.core.internal.json.JsonValues;
+import io.github.authzenenforcer.core.internal.text.LogText;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -94,11 +95,12 @@ public final class Subject {
 
     /**
      * Returns a description for logging. The identifier and property values are masked, since they
-     * usually hold personal data; property names are shown.
+     * usually hold personal data; the type and property names are shown, with control characters
+     * escaped.
      */
     @Override
     public String toString() {
-        return "Subject{type=" + type + ", id=" + Redaction.MASK
+        return "Subject{type=" + LogText.of(type) + ", id=" + Redaction.MASK
                 + ", properties=" + Redaction.maskValues(properties) + "}";
     }
 

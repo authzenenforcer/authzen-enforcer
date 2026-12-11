@@ -1,6 +1,7 @@
 package io.github.authzenenforcer.core.model;
 
 import io.github.authzenenforcer.core.internal.json.JsonValues;
+import io.github.authzenenforcer.core.internal.text.LogText;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -94,11 +95,12 @@ public final class Resource {
 
     /**
      * Returns a description for logging. Property values are masked, since they may hold personal
-     * data; the type, identifier and property names are shown.
+     * data; the type, identifier and property names are shown, with control characters escaped.
      */
     @Override
     public String toString() {
-        return "Resource{type=" + type + ", id=" + id + ", properties=" + Redaction.maskValues(properties) + "}";
+        return "Resource{type=" + LogText.of(type) + ", id=" + LogText.of(id)
+                + ", properties=" + Redaction.maskValues(properties) + "}";
     }
 
     /**
