@@ -282,10 +282,11 @@ class EnforcerTest {
     }
 
     @Test
-    void warnsAboutAFailingComponentWithoutItsMessage() {
+    void logsAFailingComponentWithoutItsMessage() {
         RequestInferrer inferrer = RequestInferrer.builder()
                 .subjectResolver(claims -> {
-                    throw new IllegalStateException("no subject for " + claims.get("sub"));
+                    throw new IllegalStateException("no subject for " + claims.get("sub"),
+                            new IllegalArgumentException("bad claim " + claims.get("sub")));
                 })
                 .build();
         TestLoggerFinder.clearRecords();
@@ -299,6 +300,12 @@ class EnforcerTest {
         assertTrue(warnings.get(0).contains("java.lang.IllegalStateException"));
         assertFalse(warnings.get(0).contains("alice-id"));
         assertFalse(warnings.get(0).contains("["), "no throwable at warning level");
+        // At debug level too, the exception and its causes are named by their types only
+        List<String> debug = TestLoggerFinder.records().stream()
+                .filter(record -> record.startsWith("DEBUG " + Enforcer.class.getName()))
+                .toList();
+        assertEquals(List.of("DEBUG " + Enforcer.class.getName() + ": Inferring the evaluation request failed: "
+                + "java.lang.IllegalStateException (caused by java.lang.IllegalArgumentException)"), debug);
     }
 
     @Test

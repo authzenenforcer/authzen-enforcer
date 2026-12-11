@@ -21,6 +21,13 @@ the API.
 
 ### Fixed
 
+- The `toString()` of `Resource`, `Action` and `Subject`, the searched types of the search requests
+  and the property names in model descriptions escape control characters and shorten long values,
+  as `PdpMetadata` does: in search results the PDP chooses these strings, and they could forge log
+  lines ([#165](https://github.com/authzenenforcer/authzen-enforcer/issues/165)).
+- When an inference component throws, the enforcer logs only the types of the exception and its
+  causes at debug level too, as `docs/enforcement.md` states for failed requests; the message may
+  hold claim values ([#165](https://github.com/authzenenforcer/authzen-enforcer/issues/165)).
 - `docs/security-model.md` lists the `Authorization: DPoP` and `DPoP` headers that a DPoP credential
   sends ([#163](https://github.com/authzenenforcer/authzen-enforcer/issues/163)).
 

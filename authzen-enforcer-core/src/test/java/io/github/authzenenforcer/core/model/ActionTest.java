@@ -44,6 +44,13 @@ class ActionTest {
     }
 
     @Test
+    void escapesControlCharactersInToString() {
+        Action action = Action.builder().name("read\nforged").property("re\tason", "x").build();
+
+        assertEquals("Action{name=read\\u000aforged, properties={re\\u0009ason=***}}", action.toString());
+    }
+
+    @Test
     void implementsValueEquality() {
         assertEquals(Action.of("read"), Action.of("read"));
         assertEquals(Action.of("read").hashCode(), Action.of("read").hashCode());

@@ -65,7 +65,8 @@ belongs in the `properties` of the subject, resource or action, or in the contex
   `toString()` of a credential does not reveal it.
 - The `toString()` of the model types masks values that may hold personal data: the subject id and
   the values of all properties and of the context become `***`; names stay visible. Resource ids
-  and action names stay visible.
+  and action names stay visible. Control characters in the visible strings are escaped and long
+  ones are shortened, since in search results the PDP chooses them.
 - Listener events are masked the same way by default; see [Observability](observability.md).
 - Metric tags and span attributes carry no identifiers. `url.full` on spans shows the PDP endpoint,
   so keep secrets out of the PDP URL.

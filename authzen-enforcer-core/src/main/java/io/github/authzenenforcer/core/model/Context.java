@@ -87,7 +87,7 @@ public final class Context {
 
     /**
      * Returns a description for logging. Values are masked, since they may hold personal data such
-     * as an IP address; member names are shown.
+     * as an IP address; member names are shown, with control characters escaped.
      */
     @Override
     public String toString() {

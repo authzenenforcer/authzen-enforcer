@@ -402,12 +402,14 @@ public final class Enforcer {
             inference = inferrer.infer(request, spec);
         } catch (RuntimeException e) {
             // A faulty custom component, such as a subject resolver; fail-open is for the PDP only.
-            // Its message may hold claim values, so the warning names only the class
+            // Its message and those of its causes may hold claim values, so only their types are logged
             if (componentWarnings.allow()) {
                 LOGGER.log(Level.WARNING, "Inferring the evaluation request failed with " + e.getClass().getName()
-                        + "; the request is denied (logged at most once a minute, the exception at debug level)");
+                        + "; the request is denied (logged at most once a minute, every time at debug level)");
             }
-            LOGGER.log(Level.DEBUG, "Inferring the evaluation request failed", e);
+            if (LOGGER.isLoggable(Level.DEBUG)) {
+                LOGGER.log(Level.DEBUG, "Inferring the evaluation request failed: " + types(e));
+            }
             return new Inferred(null, EnforcementResult.failed(null, asAuthZenException(e),
                     policy.getErrorStatus()));
         }
@@ -509,18 +511,33 @@ public final class Enforcer {
         StringBuilder text = new StringBuilder(failure.getClass().getName());
         try {
             text.append(": ").append(LogText.of(String.valueOf(failure.getMessage())));
-            Throwable cause = failure.getCause();
-            for (int depth = 0; cause != null && cause != failure && depth < MAX_CAUSES; depth++) {
-                text.append(depth == 0 ? " (caused by " : " <- ").append(cause.getClass().getName());
-                cause = cause.getCause();
-            }
-            if (failure.getCause() != null) {
-                text.append(')');
-            }
+            appendCauseTypes(text, failure);
         } catch (RuntimeException e) {
             // Keeps what was read so far
         }
         return text.toString();
+    }
+
+    // The exception of an inference component, named with its causes by their types only
+    private static String types(Throwable error) {
+        StringBuilder text = new StringBuilder(error.getClass().getName());
+        try {
+            appendCauseTypes(text, error);
+        } catch (RuntimeException e) {
+            // Keeps what was read so far
+        }
+        return text.toString();
+    }
+
+    private static void appendCauseTypes(StringBuilder text, Throwable error) {
+        Throwable cause = error.getCause();
+        for (int depth = 0; cause != null && cause != error && depth < MAX_CAUSES; depth++) {
+            text.append(depth == 0 ? " (caused by " : " <- ").append(cause.getClass().getName());
+            cause = cause.getCause();
+        }
+        if (error.getCause() != null) {
+            text.append(')');
+        }
     }
 
     private void publishCancelled(RequestDescription request, long start) {

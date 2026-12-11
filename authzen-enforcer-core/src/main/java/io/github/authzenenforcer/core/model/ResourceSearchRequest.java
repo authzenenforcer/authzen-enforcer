@@ -1,6 +1,7 @@
 package io.github.authzenenforcer.core.model;
 
 import io.github.authzenenforcer.core.internal.json.JsonValues;
+import io.github.authzenenforcer.core.internal.text.LogText;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -155,7 +156,7 @@ public final class ResourceSearchRequest {
     @Override
     public String toString() {
         return "ResourceSearchRequest{subject=" + subject + ", action=" + action + ", resourceType="
-                + resourceType + ", resourceProperties=" + Redaction.maskValues(resourceProperties)
+                + LogText.of(resourceType) + ", resourceProperties=" + Redaction.maskValues(resourceProperties)
                 + ", context=" + context + ", page=" + page + "}";
     }
 

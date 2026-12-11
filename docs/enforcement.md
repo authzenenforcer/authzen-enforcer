@@ -41,8 +41,9 @@ request is also logged as a warning, at most once a minute, with the type and me
 such as `Credential provider failed to supply a credential` or `PDP did not respond in time`, and the
 types of its causes; every such request is logged the same way at debug level. The messages of the
 causes are never logged: they may come from your code, such as a token source, or echo what the PDP
-sent. The messages of the default client
-are the SDK's own; a custom `AuthZenClient` should keep request values and response bodies out of
+sent. When an inference component, such as a subject resolver, throws, only the types of its
+exception and causes are logged, since its message may hold claim values. The messages of the
+default client are the SDK's own; a custom `AuthZenClient` should keep request values and response bodies out of
 the messages of its exceptions. Without it, a PEP that cannot reach
 or authenticate to the PDP would deny every request without a trace. Alert on the `failed` outcome
 of the `authzen.enforcements` meter as well. The PDP's

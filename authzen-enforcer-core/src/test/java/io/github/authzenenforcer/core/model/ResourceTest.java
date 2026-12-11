@@ -53,6 +53,16 @@ class ResourceTest {
     }
 
     @Test
+    void escapesControlCharactersInToString() {
+        // In search results the PDP chooses these strings, so they must not forge log lines
+        Resource resource = Resource.builder().type("doc\nforged").id("42\r\nforged")
+                .property("na\nme", "Alice").build();
+
+        assertEquals("Resource{type=doc\\u000aforged, id=42\\u000d\\u000aforged, properties={na\\u000ame=***}}",
+                resource.toString());
+    }
+
+    @Test
     void implementsValueEquality() {
         assertEquals(Resource.of("account", "123"), Resource.of("account", "123"));
         assertEquals(Resource.of("account", "123").hashCode(), Resource.of("account", "123").hashCode());
