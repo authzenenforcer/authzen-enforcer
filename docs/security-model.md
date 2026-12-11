@@ -49,7 +49,8 @@ URLs and metadata:
 
 | Header | When | Value |
 |---|---|---|
-| `Authorization` | A credential provider is configured; never on the metadata request | `Bearer <token>` |
+| `Authorization` | A credential provider is configured; never on the metadata request | `Bearer <token>`, or `DPoP <token>` for a DPoP credential |
+| `DPoP` | A DPoP credential is configured; never on the metadata request | A new proof for each HTTP exchange, retries included; see [DPoP](credentials.md#dpop) |
 | `X-Request-ID` | Every request | A fresh value per HTTP exchange, retries included |
 | `User-Agent` | Every request | `authzen-enforcer/<version>` |
 | `Accept`, `Content-Type` | Every request (`Content-Type` with a body) | `application/json` |
