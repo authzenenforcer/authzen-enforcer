@@ -1,8 +1,6 @@
 package io.github.authzenenforcer.spring.internal;
 
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpRequest;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.ClientHttpRequestExecution;
 import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.http.client.ClientHttpResponse;
@@ -27,37 +25,15 @@ final class BoundedResponseInterceptor implements ClientHttpRequestInterceptor {
         return new Bounded(execution.execute(request, body));
     }
 
-    private static final class Bounded implements ClientHttpResponse {
-
-        private final ClientHttpResponse response;
+    private static final class Bounded extends ForwardingClientHttpResponse {
 
         private Bounded(ClientHttpResponse response) {
-            this.response = response;
-        }
-
-        @Override
-        public HttpStatusCode getStatusCode() throws IOException {
-            return response.getStatusCode();
-        }
-
-        @Override
-        public String getStatusText() throws IOException {
-            return response.getStatusText();
-        }
-
-        @Override
-        public HttpHeaders getHeaders() {
-            return response.getHeaders();
+            super(response);
         }
 
         @Override
         public InputStream getBody() throws IOException {
-            return new BoundedInputStream(response.getBody());
-        }
-
-        @Override
-        public void close() {
-            response.close();
+            return new BoundedInputStream(getResponse().getBody());
         }
     }
 

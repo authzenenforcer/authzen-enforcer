@@ -1,8 +1,6 @@
 package io.github.authzenenforcer.spring.internal;
 
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpRequest;
-import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.ClientHttpRequestExecution;
 import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.http.client.ClientHttpResponse;
@@ -113,39 +111,18 @@ public final class DpopTokenRequestInterceptor implements ClientHttpRequestInter
     }
 
     /** A response whose body was read up to a limit; that part is read again, the server's response is closed. */
-    private static final class Buffered implements ClientHttpResponse {
+    private static final class Buffered extends ForwardingClientHttpResponse {
 
-        private final ClientHttpResponse response;
         private final byte[] body;
 
         private Buffered(ClientHttpResponse response, byte[] body) {
-            this.response = response;
+            super(response);
             this.body = body;
-        }
-
-        @Override
-        public HttpStatusCode getStatusCode() throws IOException {
-            return response.getStatusCode();
-        }
-
-        @Override
-        public String getStatusText() throws IOException {
-            return response.getStatusText();
-        }
-
-        @Override
-        public HttpHeaders getHeaders() {
-            return response.getHeaders();
         }
 
         @Override
         public InputStream getBody() {
             return new ByteArrayInputStream(body);
-        }
-
-        @Override
-        public void close() {
-            response.close();
         }
     }
 }
