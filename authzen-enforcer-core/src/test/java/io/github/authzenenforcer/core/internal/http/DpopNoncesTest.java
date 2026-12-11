@@ -36,6 +36,7 @@ class DpopNoncesTest {
         assertEquals(Optional.of("n1"), nonces.get(URI.create("https://pdp.example.com:443/access/v1/evaluations")));
         assertEquals(Optional.empty(), nonces.get(URI.create("https://other.example.com/access/v1/evaluation")));
         assertEquals(Optional.empty(), nonces.get(URI.create("http://pdp.example.com/access/v1/evaluation")));
+        assertEquals(Optional.empty(), nonces.get(URI.create("https://pdp.example.com:8443/access/v1/evaluation")));
     }
 
     @Test
