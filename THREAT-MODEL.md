@@ -138,7 +138,9 @@ another team or a vendor. The library has no notion of tenants; one client talks
     `infer`, `check`; `enforce/ResourceInferrer`.
   - I13 A path variable id that is empty, contains a control character or is longer than `maxIdLength` is refused.
     Enforced: `enforce/ResourceInferrer`.
-  - I14 Only the exact method `OPTIONS` is exempt; an unknown method is denied. Enforced: `enforce/ActionMapper`.
+  - I14 Actions are looked up by method case-insensitively, but only the exact method token `OPTIONS` (or another
+    configured token) is exempt: `options` is enforced and, having no action, denied like any unknown method.
+    Enforced: `enforce/ActionMapper` `enforces`, `action`.
   - I15 An unauthenticated caller is denied without asking the PDP unless an anonymous subject is configured.
     Enforced: `enforce/RequestInferrer`.
   - I16 Fail-open applies only to `PdpCommunicationException`; a resource property loader failure denies.
@@ -152,8 +154,12 @@ another team or a vendor. The library has no notion of tenants; one client talks
 - reached by: P1, P3, P4
 - input: servlet and reactive requests, SpEL expressions of P4, token responses of P3, `authzen.*` properties
 - invariants:
-  - I18 The decision is made after the handler is mapped and before arguments are resolved and the body is read.
-    Enforced: `internal/PermissionInterceptor` `preHandle`, `internal/PermissionHandlerAdapter`.
+  - I18 The decision is made after the handler is mapped and before arguments are resolved. The body is not read
+    for it, except a form (`application/x-www-form-urlencoded`) when an expression reads `#request.parameter`,
+    and the form and the multipart parts for a handler that binds data, as data binding would read them: Spring
+    WebFlux reads and caches them for the handler, Spring MVC takes them from the container or the multipart
+    resolver. Enforced: `internal/PermissionInterceptor` `preHandle`, `internal/PermissionHandlerAdapter` `body`,
+    `internal/ServletRequestView` `valueNames`.
   - I19 The route pattern and path variables come from the handler mapping attributes. Enforced:
     `internal/PermissionInterceptor`.
   - I20 Expressions run in a `SimpleEvaluationContext`. Enforced: `internal/Expressions`.
