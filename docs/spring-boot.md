@@ -98,6 +98,10 @@ spring:
             token-uri: https://idp.example.com/realms/demo/protocol/openid-connect/token
 ```
 
+With Keycloak as the PDP, [Setting up the PEP's client](pdps/keycloak.md#setting-up-the-peps-client)
+describes the client this registration names, and how to keep the PEP's token, a valid token of the
+same realm, off the application's API.
+
 - The token is cached until a minute before it expires. Then a single request obtains a new one,
   while the others wait for it without blocking a thread. If the PDP answers `401`, the token is
   dropped and the request is repeated once with a new one.
@@ -167,7 +171,8 @@ DpopSigner pepSigner() {
   reactive client calls, so that no thread waits for a signature.
 
 The authorization server must support DPoP for the client; Keycloak binds the token whenever the
-token request carries a proof ([Keycloak](pdps/keycloak.md#dpop)).
+token request carries a proof ([Keycloak](pdps/keycloak.md#dpop)), and can require one
+([Requiring DPoP](pdps/keycloak.md#requiring-dpop)).
 
 A `JsonCodec` bean replaces the internal JSON codec, and every `PepListener` bean is registered
 with both the client and the enforcer.
