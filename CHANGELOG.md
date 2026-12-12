@@ -11,7 +11,8 @@ the API.
 
 - `THREAT-MODEL.md` states who can attack the SDK and through which code, the properties that must
   hold with the code that enforces each, and the defects that security reviews should and should not
-  report ([#163](https://github.com/authzenenforcer/authzen-enforcer/issues/163)).
+  report ([#163](https://github.com/authzenenforcer/authzen-enforcer/issues/163),
+  [#170](https://github.com/authzenenforcer/authzen-enforcer/issues/170)).
 - `docs/pdps/janssen.md` describes Janssen Auth Server as the PDP, checked by hand against its
   nightly image of 2026-12-06: connecting with a token that carries the `access_evaluation` scope,
   decisions from an Access Evaluation script, and the behavior seen, including a short-circuit
