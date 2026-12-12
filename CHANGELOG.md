@@ -9,6 +9,11 @@ the API.
 
 ### Added
 
+- `docs/pdps/keycloak.md` describes setting up the PEP's client: client authentication, service
+  account and Authorization with the policies on that client, a Spring Boot client registration, an
+  audience that keeps the PEP's token off the application's API, *Require DPoP bound tokens*
+  (checked against Keycloak 26.8.2), the token lifetime and secret rotation
+  ([#160](https://github.com/authzenenforcer/authzen-enforcer/issues/160)).
 - `THREAT-MODEL.md` states who can attack the SDK and through which code, the properties that must
   hold with the code that enforces each, and the defects that security reviews should and should not
   report ([#163](https://github.com/authzenenforcer/authzen-enforcer/issues/163),

@@ -18,9 +18,9 @@ AuthZenClient client = AuthZenClient.builder()
 ```
 
 The PEP authenticates with a bearer token, for example one it obtains with the client credentials
-grant for a confidential client that has a service account and Authorization Enabled. The client
-credentials provider in the interop tests shows one way to write such a provider; see
-[Credentials](../credentials.md).
+grant for a confidential client that has a service account and Authorization Enabled; see
+[Setting up the PEP's client](#setting-up-the-peps-client). The client credentials provider in the
+interop tests shows one way to write such a provider; see [Credentials](../credentials.md).
 
 ### DPoP
 
@@ -40,6 +40,99 @@ token gets the same decisions as a bearer token, and Keycloak answers `401` when
 bearer token or with a proof of another key. `DpopClientCredentialsProvider` in the interop tests
 obtains such a token. Keycloak does not ask for a nonce on the AuthZEN API, so the client's nonce
 handling is tested against a stand-in PDP only.
+
+## Setting up the PEP's client
+
+The PEP needs a client of its own in the realm. Its settings:
+
+- **Client authentication** on, so that the client is confidential and has a secret.
+- **Service accounts roles** on, so that the client can use the client credentials grant. Turn
+  off the flows the PEP does not use, such as the standard flow.
+- **Authorization** on. The resources, scopes and policies that decide the requests are defined
+  in this client's Authorization tab: a resource for each `resource.id` with its `resource.type`,
+  a scope for each `action.name`, and permissions that tie them to policies (see
+  [How requests map to Keycloak](#how-requests-map-to-keycloak)).
+
+Keycloak evaluates a request against the Authorization Services of the client that the PEP's
+token was issued to. The policies therefore belong to the PEP's own client. Policies defined on
+another client, for example the one the application's callers sign in with, are never consulted,
+and every request is denied without an error: Keycloak answers `200` with `"decision": false`.
+
+Keep the client secret out of source and configuration files: give it to the application in an
+environment variable or a secret store. The `keycloak` directory of the
+[examples repository](https://github.com/authzenenforcer/authzen-enforcer-examples) holds a realm
+with such a client, `document-portal`, whose secret Keycloak reads from the environment when it
+imports the realm.
+
+In a Spring Boot application, a client registration with the client credentials grant and the
+realm's token endpoint gives the starter the PEP's token:
+
+```yaml
+authzen:
+  pdp:
+    url: https://keycloak.example.com/realms/my-realm
+    client-registration-id: pdp
+
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          pdp:
+            client-id: document-portal
+            client-secret: ${PDP_CLIENT_SECRET}
+            authorization-grant-type: client_credentials
+        provider:
+          pdp:
+            token-uri: https://keycloak.example.com/realms/my-realm/protocol/openid-connect/token
+```
+
+See [Spring Boot](../spring-boot.md#credentials) for how the starter obtains and renews the
+token.
+
+### The audience of the application's API
+
+When the realm that decides also issues the tokens of the application's callers, the PEP's own
+token is a valid token of the same issuer. An application that checks only the issuer accepts it
+on its API, and so does any other token of the realm. Require an audience that only tokens for the
+API carry:
+
+- Add an Audience mapper (`oidc-audience-mapper`) with a custom audience, for example
+  `documents-api`, to the client the callers obtain their tokens from.
+- Require it in the application, in Spring Boot with
+  `spring.security.oauth2.resourceserver.jwt.audiences: documents-api`.
+
+Keep the value free as a client id in the realm: Keycloak adds a client's id to the audience of
+tokens that carry roles of that client, so a client of that name would make the audience appear in
+other tokens. Keycloak's AuthZEN API does not check the audience of the PEP's token; a client
+credentials token carries `account` by default and is accepted.
+
+### Requiring DPoP
+
+The client setting *Require DPoP bound tokens* (attribute `dpop.bound.access.tokens`) makes
+Keycloak refuse token requests without a DPoP proof. Checked against Keycloak 26.8.2 with the
+client credentials grant:
+
+- A token request without a proof fails with `400` and `invalid_request`, "DPoP proof is
+  missing". The client obtains no bearer tokens at all.
+- With a proof, the token is bound to the key as described in [DPoP](#dpop), and the AuthZEN API
+  accepts it only with a proof of that key. Presented as a bearer token, or without a proof, it is
+  answered with `401`.
+
+Turn the setting on once the PEP sends proofs: with a `DpopSigner` (see
+[Spring Boot](../spring-boot.md#dpop-bound-tokens) or [DPoP](../credentials.md#dpop)). A PEP without
+one then obtains no token, and every request is denied.
+
+### Token lifetime and secret rotation
+
+A client credentials token of Keycloak lasts 300 seconds by default (the realm's access token
+lifespan). The Spring Boot starter caches it until a minute before it expires and then obtains a
+new one; a `CredentialProvider` of your own should do the same (see
+[Credentials](../credentials.md)).
+
+Keycloak supports rotating client secrets since 26.8, with a client policy that keeps the previous
+secret valid for a while. The SDK never talks to Keycloak's token endpoint itself, so rotation
+needs no change in it: give the application the new secret before the old one expires.
 
 ## Supported APIs
 
