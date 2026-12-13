@@ -190,8 +190,10 @@ another team or a vendor. The library has no notion of tenants; one client talks
 - invariants:
   - I26 Workflows default to `contents: read`; only the job that drafts the GitHub Release of a tag push gets
     `contents: write`. Enforced: `.github/workflows/ci.yml`, `.github/workflows/release.yml` `permissions`.
-  - I27 Only a tag push gets the GPG key and the Central token; a dry run signs nothing. Enforced:
-    `.github/workflows/release.yml`.
+  - I27 Only a tag push gets the GPG key and the Central token; a dry run signs nothing. The secrets
+    belong to the `release` environment, which only `v*` tags deploy to and which waits for a maintainer's
+    approval that admins cannot bypass. Enforced: `.github/workflows/release.yml` `environment`, the
+    repository's environment settings.
 - sinks: Maven Central artifacts, signatures, SBOMs, GitHub Releases
 
 ## Global invariants
