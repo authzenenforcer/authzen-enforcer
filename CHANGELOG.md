@@ -7,6 +7,8 @@ the API.
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-14
+
 ### Added
 
 - `docs/pdps/keycloak.md` describes setting up the PEP's client: client authentication, service
@@ -360,7 +362,8 @@ First release.
   and propagates the W3C trace context to the PDP.
 - `authzen-enforcer-bom` for aligning the versions of the modules.
 
-[Unreleased]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.4.0...v0.5.0
