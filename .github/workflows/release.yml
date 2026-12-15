@@ -19,6 +19,10 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # A normal release takes a few minutes. The limit leaves room for the upload and the wait until
+    # Central has validated the deployment, which is not retried and should not be cut off; the
+    # wait for the approval of the environment comes before the job starts
+    timeout-minutes: 60
     # The GPG key and the Central token are secrets of the release environment, which only v* tags
     # deploy to and which waits for a maintainer's approval. A dry run signs and publishes nothing,
     # so it runs outside the environment.
@@ -83,6 +87,7 @@ jobs:
     needs: release
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
