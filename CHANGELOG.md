@@ -7,6 +7,12 @@ the API.
 
 ## [Unreleased]
 
+### Changed
+
+- `THREAT-MODEL.md` counts `.mvn/**` as build and release code: `.mvn/maven.config` passes options to
+  every Maven run of the CI and of the release job, so a change to it reaches the build that signs and
+  publishes ([#181](https://github.com/authzenenforcer/authzen-enforcer/issues/181)).
+
 ## [0.6.2] - 2026-12-14
 
 ### Added

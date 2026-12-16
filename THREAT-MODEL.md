@@ -184,7 +184,7 @@ another team or a vendor. The library has no notion of tenants; one client talks
 - sinks: logs, meter registries, span exporters
 
 ### S6 Build and release
-- paths: `pom.xml`, `**/pom.xml`, `.github/**`
+- paths: `pom.xml`, `**/pom.xml`, `.mvn/**`, `.github/**`
 - reached by: P5, P4 (maintainers)
 - input: pull requests, Dependabot updates, tags
 - invariants:
