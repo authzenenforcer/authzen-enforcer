@@ -48,7 +48,32 @@
     </dependencies>
 
     <build>
+        <resources>
+            <!-- Only the version resource is filtered: it gives the User-Agent header the version of core -->
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>io/github/authzenenforcer/core/internal/http/version.properties</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <excludes>
+                    <exclude>io/github/authzenenforcer/core/internal/http/version.properties</exclude>
+                </excludes>
+            </resource>
+        </resources>
         <plugins>
+            <plugin>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <!-- UserAgentTest checks that the version resource carries this version -->
+                        <authzen-enforcer.version>${project.version}</authzen-enforcer.version>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
             <plugin>
                 <artifactId>maven-jar-plugin</artifactId>
                 <configuration>

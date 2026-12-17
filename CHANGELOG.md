@@ -7,6 +7,15 @@ the API.
 
 ## [Unreleased]
 
+### Fixed
+
+- The `User-Agent` header carries the version of core in a shaded jar or an uber-jar too. The
+  version came from the manifest of the jar the classes were loaded from; when they are merged into
+  one jar with the application, that manifest is the application's, so the header sent the
+  application's version (a Quarkus uber-jar does this by default), or none. Core now reads its
+  version from a resource that the build fills in, and sends none if it cannot read it
+  ([#183](https://github.com/authzenenforcer/authzen-enforcer/issues/183)).
+
 ### Changed
 
 - `THREAT-MODEL.md` counts `.mvn/**` as build and release code: `.mvn/maven.config` passes options to
