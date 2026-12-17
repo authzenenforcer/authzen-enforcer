@@ -105,7 +105,8 @@ class AuthZenClientTest {
             assertEquals("/access/v1/evaluation", request.path());
             assertEquals("application/json", request.header("Content-Type"));
             assertEquals("application/json", request.header("Accept"));
-            assertTrue(request.header("User-Agent").startsWith("authzen-enforcer"));
+            assertEquals("authzen-enforcer/" + System.getProperty("authzen-enforcer.version"),
+                    request.header("User-Agent"));
             assertEquals("Bearer " + TOKEN, request.header("Authorization"));
         }
 

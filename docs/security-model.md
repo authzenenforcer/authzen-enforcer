@@ -52,7 +52,7 @@ URLs and metadata:
 | `Authorization` | A credential provider is configured; never on the metadata request | `Bearer <token>`, or `DPoP <token>` for a DPoP credential |
 | `DPoP` | A DPoP credential is configured; never on the metadata request | A new proof for each HTTP exchange, retries included; see [DPoP](credentials.md#dpop) |
 | `X-Request-ID` | Every request | A fresh value per HTTP exchange, retries included |
-| `User-Agent` | Every request | `authzen-enforcer/<version>` |
+| `User-Agent` | Every request | `authzen-enforcer/<version>`, the version of core; also in a shaded jar or an uber-jar, where the manifest is the application's |
 | `Accept`, `Content-Type` | Every request (`Content-Type` with a body) | `application/json` |
 | `traceparent`, `tracestate` | A tracer is configured; not on the metadata request | W3C Trace Context; baggage is never sent |
 

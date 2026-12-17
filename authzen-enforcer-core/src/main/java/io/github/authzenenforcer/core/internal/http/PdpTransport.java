@@ -90,7 +90,7 @@ public final class PdpTransport {
 
     private static final System.Logger LOGGER = System.getLogger(PdpTransport.class.getName());
     private static final String JSON = "application/json";
-    private static final String USER_AGENT = userAgent();
+    private static final String USER_AGENT = UserAgent.value();
 
     private final HttpClient httpClient;
     private final CredentialProvider credentials;
@@ -569,11 +569,6 @@ public final class PdpTransport {
             current = current.getCause();
         }
         return current;
-    }
-
-    private static String userAgent() {
-        String version = PdpTransport.class.getPackage().getImplementationVersion();
-        return version == null ? "authzen-enforcer" : "authzen-enforcer/" + version;
     }
 
     /** One logical request, which may take several HTTP exchanges: a GET, or a POST of {@code json}. */
