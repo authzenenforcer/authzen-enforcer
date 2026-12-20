@@ -93,6 +93,7 @@ class ReactorObservationsTest {
     void keepsTheResultAndCleansTheThreadWhenAHandlerFailsToCloseTheScope() throws Exception {
         registry.observationConfig().observationHandler(failing(false, true, new AssertionError("close")));
         Observation observation = Observation.start("request", registry);
+        boolean reset = scopesAreReset();
 
         // From Micrometer 1.18, the failing handler, which runs first on close, keeps the tracing
         // handler from ending its trace context, which stays on the thread. A thread of its own
@@ -104,6 +105,10 @@ class ReactorObservationsTest {
             assertNotEquals(Span.getInvalid().getSpanContext().getTraceId(), traceId);
             // The observation scope is left either way
             assertNull(registry.getCurrentObservationScope());
+            // Up to Micrometer 1.17, resetting the scope ends the trace context too
+            if (reset) {
+                assertFalse(Span.current().getSpanContext().isValid());
+            }
         });
     }
 
@@ -116,7 +121,9 @@ class ReactorObservationsTest {
                 failing.onScopeOpened(context);
             }
 
+            // Deprecated from Micrometer 1.18, where scopes are no longer reset; up to 1.17 they are
             @Override
+            @SuppressWarnings("deprecation")
             public void onScopeReset(Observation.Context context) {
                 throw new IllegalStateException("reset");
             }
@@ -160,6 +167,11 @@ class ReactorObservationsTest {
     private void assertTheThreadIsClean() {
         assertNull(registry.getCurrentObservationScope());
         assertFalse(Span.current().getSpanContext().isValid());
+    }
+
+    // Micrometer 1.18 deprecated Scope.reset and made it do nothing
+    private static boolean scopesAreReset() throws NoSuchMethodException {
+        return !Observation.Scope.class.getMethod("reset").isAnnotationPresent(Deprecated.class);
     }
 
     private static void onAThreadOfItsOwn(Runnable test) throws Exception {

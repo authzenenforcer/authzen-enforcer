@@ -89,12 +89,22 @@ public final class ReactorObservations {
         // the try of attempt, and Micrometer 1.18 announces that reset will be removed
         // Up to Micrometer 1.17, reset notifies every handler and forgets every scope of the thread
         if (previous == null) {
-            attempt(registry, previous, current -> current.reset(), "Resetting"); // NOSONAR: see above
+            attempt(registry, previous, current -> reset(current), "Resetting"); // NOSONAR: see above
         }
         // From Micrometer 1.18, reset does nothing: closing the scope that was left notifies the handlers
         attempt(registry, previous, current -> current.close(), "Closing"); // NOSONAR: see above
         // A handler that failed again stopped both half-way: at least the registry forgets the scope
         attempt(registry, previous, current -> registry.setCurrentObservationScope(previous), "Forgetting");
+    }
+
+    // Deprecated from Micrometer 1.18, where it does nothing, in favor of close. Up to 1.17, which
+    // Spring Boot 4.0 and 4.1 bring, close does not replace it: when a handler fails while the
+    // scope closes, the handlers that it keeps from hearing of it hear of it only through reset,
+    // and the tracing handler would leave the request's trace context on the thread. It goes once
+    // Micrometer removes it or the starter no longer supports those lines.
+    @SuppressWarnings("deprecation")
+    private static void reset(Observation.Scope scope) {
+        scope.reset();
     }
 
     private static void attempt(ObservationRegistry registry, Observation.Scope previous,

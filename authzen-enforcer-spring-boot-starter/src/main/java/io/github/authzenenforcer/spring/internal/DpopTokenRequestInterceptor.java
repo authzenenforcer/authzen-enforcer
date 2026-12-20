@@ -1,6 +1,7 @@
 package io.github.authzenenforcer.spring.internal;
 
 import org.springframework.http.HttpRequest;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.ClientHttpRequestExecution;
 import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.http.client.ClientHttpResponse;
@@ -55,12 +56,16 @@ public final class DpopTokenRequestInterceptor implements ClientHttpRequestInter
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(connectTimeout).build());
         requestFactory.setReadTimeout(readTimeout);
+        OAuth2ErrorResponseErrorHandler errorHandler = new OAuth2ErrorResponseErrorHandler();
         RestClient restClient = RestClient.builder()
                 .requestFactory(requestFactory)
                 .configureMessageConverters(converters -> converters
                         .addCustomConverter(new FormHttpMessageConverter())
                         .addCustomConverter(new OAuth2AccessTokenResponseHttpMessageConverter()))
-                .defaultStatusHandler(new OAuth2ErrorResponseErrorHandler())
+                // Spring Security's handler of token error responses, on the error statuses its
+                // hasError matches, without the adapter that Spring Framework 7.1 deprecates for removal
+                .defaultStatusHandler(HttpStatusCode::isError, (request, response) ->
+                        errorHandler.handleError(request.getURI(), request.getMethod(), response))
                 // First, so that it bounds the response that the token client reads
                 .requestInterceptor(new BoundedResponseInterceptor())
                 .requestInterceptor(new DpopTokenRequestInterceptor(requests))
