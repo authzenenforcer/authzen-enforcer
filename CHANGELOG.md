@@ -15,6 +15,15 @@ the API.
   application's version (a Quarkus uber-jar does this by default), or none. Core now reads its
   version from a resource that the build fills in, and sends none if it cannot read it
   ([#183](https://github.com/authzenenforcer/authzen-enforcer/issues/183)).
+- The Spring Boot starter's servlet DPoP token client no longer calls
+  `RestClient.Builder.defaultStatusHandler(ResponseErrorHandler)`, which Spring Framework 7.1
+  (Spring Boot 4.2) deprecates for removal. It registers Spring Security's handler of token error
+  responses through `defaultStatusHandler(Predicate, ErrorHandler)`, which Spring Boot 4.0 has too,
+  so token errors end as they do with Spring Security's own client. `Observation.Scope.reset()`,
+  deprecated in Micrometer 1.18, stays on purpose: up to Micrometer 1.17 (Spring Boot 4.0 and 4.1)
+  it ends the request's trace context on the thread when a handler fails while the observation scope
+  closes, which `close()` does not
+  ([#187](https://github.com/authzenenforcer/authzen-enforcer/issues/187)).
 
 ### Changed
 

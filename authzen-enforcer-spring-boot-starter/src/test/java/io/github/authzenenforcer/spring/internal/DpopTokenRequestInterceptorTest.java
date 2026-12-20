@@ -8,6 +8,8 @@ import io.github.authzenenforcer.spring.DpopProofs;
 import io.github.authzenenforcer.spring.FakeTokenEndpoint;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -17,8 +19,10 @@ import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.mock.http.client.MockClientHttpResponse;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AccessTokenResponseClient;
 import org.springframework.security.oauth2.client.endpoint.OAuth2ClientCredentialsGrantRequest;
+import org.springframework.security.oauth2.client.endpoint.RestClientClientCredentialsTokenResponseClient;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -253,6 +257,28 @@ class DpopTokenRequestInterceptorTest {
 
             tokens.padding(BoundedResponseInterceptor.MAX_BODY);
             assertThrows(RuntimeException.class, () -> client.getTokenResponse(grant));
+        }
+    }
+
+    // The status handler is set up apart from Spring Security's default client: its errors must
+    // stay those of that client
+    @ParameterizedTest
+    @ValueSource(ints = {400, 401, 500})
+    void answersATokenErrorAsSpringSecuritysOwnClientDoes(int status) {
+        try (FakeTokenEndpoint tokens = new FakeTokenEndpoint()) {
+            tokens.status(status);
+            OAuth2ClientCredentialsGrantRequest grant = new OAuth2ClientCredentialsGrantRequest(registration(tokens));
+            OAuth2AuthorizationException expected = assertThrows(OAuth2AuthorizationException.class,
+                    () -> new RestClientClientCredentialsTokenResponseClient().getTokenResponse(grant));
+
+            OAuth2AuthorizationException failure = assertThrows(OAuth2AuthorizationException.class,
+                    () -> DpopTokenRequestInterceptor.tokenResponseClient(requests, Duration.ofSeconds(5),
+                            Duration.ofSeconds(5)).getTokenResponse(grant));
+
+            assertEquals(expected.getClass(), failure.getClass());
+            assertEquals(expected.getError().getErrorCode(), failure.getError().getErrorCode());
+            assertEquals(status == 400 ? "invalid_client" : "invalid_token_response",
+                    failure.getError().getErrorCode());
         }
     }
 
