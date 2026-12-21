@@ -328,14 +328,14 @@ class ResourcePropertyLoaderTest {
             throw new AssertionError("loaded for " + request);
         };
         Enforcer enforcer = enforcer(pdp, loader).build();
-        RequestDescription preflight = RequestDescription.builder().method("OPTIONS").routePattern("/documents/{id}")
-                .pathVariable("id", "42").build();
+        RequestDescription unknownMethod = RequestDescription.builder().method("OPTIONS")
+                .routePattern("/documents/{id}").pathVariable("id", "42").claims(ALICE).build();
         RequestDescription anonymous = RequestDescription.builder().method("GET").routePattern("/documents/{id}")
                 .pathVariable("id", "42").build();
         RequestDescription refused = RequestDescription.builder().method("GET").routePattern("/{tenant}/documents")
                 .pathVariable("tenant", "acme").claims(ALICE).build();
 
-        assertEquals(Outcome.NOT_ENFORCED, enforcer.enforce(preflight, PermissionSpec.none()).getOutcome());
+        assertEquals(Outcome.REFUSED, enforcer.enforce(unknownMethod, PermissionSpec.none()).getOutcome());
         assertEquals(Outcome.UNAUTHENTICATED, enforcer.enforce(anonymous, PermissionSpec.none()).getOutcome());
         assertEquals(Outcome.REFUSED, enforcer.enforce(refused, PermissionSpec.none()).getOutcome());
         assertEquals(Outcome.REFUSED,

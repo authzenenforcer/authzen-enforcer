@@ -9,6 +9,15 @@ the API.
 
 ### Fixed
 
+- A handler that the application maps to `OPTIONS` is enforced. `ActionMapper.defaults()` exempted
+  `OPTIONS` as a CORS preflight, so such a handler, with `@CheckPermission` or under `enforce-all`,
+  ran without asking the PDP. The framework integrations already leave a CORS preflight and the
+  framework's own `OPTIONS` response out, so no method is exempt by default now: an `OPTIONS` request
+  without an explicit action is refused like any method without an action, and the startup check
+  warns about such a handler. `ActionMapper.builder().notEnforced("OPTIONS")` restores the old
+  behavior. This changes behavior: such handlers answer 403 unless they set an action
+  ([#189](https://github.com/authzenenforcer/authzen-enforcer/issues/189)).
+
 - The `User-Agent` header carries the version of core in a shaded jar or an uber-jar too. The
   version came from the manifest of the jar the classes were loaded from; when they are merged into
   one jar with the application, that manifest is the application's, so the header sent the

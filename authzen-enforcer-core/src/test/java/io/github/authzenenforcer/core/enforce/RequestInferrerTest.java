@@ -292,19 +292,34 @@ class RequestInferrerTest {
     }
 
     @Test
-    void doesNotEnforceCorsPreflightsUnlessTheActionIsExplicit() {
-        RequestDescription preflight = request("OPTIONS", "/documents/{id}").pathVariable("id", "42").build();
+    void refusesOptionsUnlessTheActionIsExplicit() {
+        RequestDescription options = request("OPTIONS", "/documents/{id}").pathVariable("id", "42").build();
 
-        assertEquals(Inference.Kind.NOT_ENFORCED,
-                RequestInferrer.defaults().infer(preflight, PermissionSpec.none()).getKind());
-        assertEquals(Action.of("describe"), evaluate(RequestInferrer.defaults(), preflight,
+        assertEquals(Inference.Kind.REFUSED,
+                RequestInferrer.defaults().infer(options, PermissionSpec.none()).getKind());
+        assertEquals(Action.of("describe"), evaluate(RequestInferrer.defaults(), options,
+                PermissionSpec.builder().action("describe").build()).getAction());
+    }
+
+    @Test
+    void doesNotEnforceAnExemptMethodUnlessTheActionIsExplicit() {
+        RequestInferrer inferrer = RequestInferrer.builder()
+                .actionMapper(ActionMapper.builder().notEnforced("OPTIONS").build())
+                .build();
+        RequestDescription options = request("OPTIONS", "/documents/{id}").pathVariable("id", "42").build();
+
+        assertEquals(Inference.Kind.NOT_ENFORCED, inferrer.infer(options, PermissionSpec.none()).getKind());
+        assertEquals(Action.of("describe"), evaluate(inferrer, options,
                 PermissionSpec.builder().action("describe").build()).getAction());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"options", "Options"})
     void refusesOtherSpellingsOfAnExemptMethod(String method) {
-        Inference inference = RequestInferrer.defaults()
+        RequestInferrer inferrer = RequestInferrer.builder()
+                .actionMapper(ActionMapper.builder().notEnforced("OPTIONS").build())
+                .build();
+        Inference inference = inferrer
                 .infer(request(method, "/documents/{id}").pathVariable("id", "42").build(), PermissionSpec.none());
 
         assertEquals(Inference.Kind.REFUSED, inference.getKind(), "never let an unknown method through unchecked");
@@ -345,7 +360,9 @@ class RequestInferrerTest {
                 PermissionSpec.builder().action("cancel").build()));
         assertEquals(Optional.empty(), inferrer.check("GET", "/{tenant}/documents",
                 PermissionSpec.builder().resourceType("document").resourceId("all").build()));
-        assertEquals(Optional.empty(), inferrer.check("OPTIONS", "/{tenant}/documents", PermissionSpec.none()));
+        assertTrue(inferrer.check("OPTIONS", "/documents/{id}", PermissionSpec.none()).isPresent());
+        assertEquals(Optional.empty(), inferrer.check("OPTIONS", "/documents/{id}",
+                PermissionSpec.builder().action("describe").build()));
     }
 
     @Test

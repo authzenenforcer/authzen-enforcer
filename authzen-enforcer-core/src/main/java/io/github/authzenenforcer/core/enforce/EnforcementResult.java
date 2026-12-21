@@ -37,7 +37,7 @@ public final class EnforcementResult {
         /** The PDP denied the request. */
         DENIED(false),
 
-        /** The request is not authorized at all, such as a CORS preflight ({@code OPTIONS}). */
+        /** The request is not authorized at all: the action mapper exempts its method. */
         NOT_ENFORCED(true),
 
         /** The caller is anonymous and no anonymous subject is configured; the PDP was not asked. */

@@ -316,8 +316,9 @@ annotation nearest to the method wins; a method or class annotated with both doe
 Only handler methods are enforced: static resources and functional routes are not. In Spring MVC,
 error dispatches and the second dispatch of an asynchronous request to the handler that was let
 through on the first one are not enforced again; an asynchronous dispatch that a filter starts
-before any handler ran is enforced. `OPTIONS` requests are not enforced (CORS preflight), whether a
-handler or Spring itself answers them.
+before any handler ran is enforced. A CORS preflight and an `OPTIONS` request that Spring itself
+answers are not enforced. A handler mapped to `OPTIONS` is enforced like any other: without an
+explicit `action` it is refused.
 
 Only handler methods of controllers are enforced. `@CheckPermission` on any other bean, such as a
 service, on a method of a controller that is no handler, or in an application with neither Spring

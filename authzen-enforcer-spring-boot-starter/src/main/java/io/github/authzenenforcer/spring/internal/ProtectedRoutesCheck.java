@@ -24,7 +24,7 @@ public final class ProtectedRoutesCheck implements SmartInitializingSingleton, E
 
     private static final System.Logger LOGGER = System.getLogger(ProtectedRoutesCheck.class.getName());
 
-    // The methods a mapping without a method condition is checked for; OPTIONS is never enforced
+    // The methods a mapping without a method condition is checked for; Spring answers OPTIONS for such a mapping
     private static final List<String> ALL_METHODS = List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE");
 
     private final Supplier<? extends Collection<Route>> routes;

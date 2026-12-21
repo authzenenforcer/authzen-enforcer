@@ -342,6 +342,21 @@ class AutoConfigurationTest {
     }
 
     @Test
+    void warnsAboutAnOptionsHandlerWithoutAnAction() {
+        List<String> warnings = warnings(ProtectedRoutesCheck.class, () -> new WebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(WebMvcAutoConfiguration.class, AuthZenAutoConfiguration.class,
+                        AuthZenWebMvcAutoConfiguration.class))
+                .withUserConfiguration(OptionsEnforcementTest.Describers.class)
+                .withPropertyValues("authzen.pdp.url=https://pdp.example.com", "authzen.enforcer.enforce-all=true")
+                .run(context -> assertNull(context.getStartupFailure())));
+
+        assertEquals(1, warnings.size(), warnings::toString);
+        assertTrue(warnings.get(0).contains("describeDocument"), warnings.get(0));
+        assertTrue(warnings.get(0).endsWith("will be denied: No action is known for method OPTIONS of route"
+                + " /documents/{id}; set the action explicitly or map the method"), warnings.get(0));
+    }
+
+    @Test
     void checksWebFluxRoutesAtStartupAsSpringMvcRoutes() {
         reactive().withUserConfiguration(InvalidExpression.class).run(context -> {
             assertNotNull(context.getStartupFailure());
