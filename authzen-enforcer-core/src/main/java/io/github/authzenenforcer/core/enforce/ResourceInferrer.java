@@ -26,8 +26,9 @@ import java.util.Objects;
  *
  * <p>Routes it cannot infer from safely are refused with an {@link InferenceException}: a variable
  * that does not follow a static segment ({@code /{tenant}/documents}, {@code /documents/{id}/{v}}),
- * more than one static segment after the last variable, wildcards, catch-all variables and segments
- * that mix text and variables. One static segment after the last variable, as in
+ * more than one static segment after the last variable, wildcards, catch-all variables, segments
+ * that mix text and variables, and a variable name that appears twice
+ * ({@code /docs/{id}/comments/{id}}). One static segment after the last variable, as in
  * {@code /documents/{id}/cancel}, stands for a nested collection for {@code GET} and {@code HEAD}; for
  * other methods it is refused unless the action is explicit, and the resource is then the one of the
  * variable. A route whose variable would get the {@linkplain Builder#collectionType(String) collection

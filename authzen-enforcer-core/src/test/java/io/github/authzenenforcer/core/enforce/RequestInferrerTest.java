@@ -363,6 +363,7 @@ class RequestInferrerTest {
         assertTrue(inferrer.check("OPTIONS", "/documents/{id}", PermissionSpec.none()).isPresent());
         assertEquals(Optional.empty(), inferrer.check("OPTIONS", "/documents/{id}",
                 PermissionSpec.builder().action("describe").build()));
+        assertTrue(inferrer.check("GET", "/docs/{id}/comments/{id}", PermissionSpec.none()).isPresent());
     }
 
     @Test

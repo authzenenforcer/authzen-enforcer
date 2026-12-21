@@ -4,14 +4,18 @@ import io.github.authzenenforcer.core.enforce.InferenceException;
 import io.github.authzenenforcer.core.internal.text.LogText;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The segments of a route pattern, as Spring ({@code {id}}, {@code {id:\d+}}) and JAX-RS
  * ({@code {id}}, {@code {id: [0-9]{3}}}) declare them.
  *
  * <p>Only plain segments can be inferred from: a literal, or a whole segment that is one variable.
- * Wildcards, catch-all variables and segments that mix text and variables are refused.
+ * Wildcards, catch-all variables, segments that mix text and variables, and a variable name that
+ * appears twice are refused: a framework that accepts a repeated name keeps one value for it, so
+ * another segment would answer for the one the route names.
  *
  * <p>Braces are counted without regard to regular expression syntax, so a variable pattern with an
  * unbalanced brace in a character class, such as <code>&#123;x:[&#123;]&#125;</code>, is misread. Such patterns come
@@ -52,6 +56,7 @@ public final class RoutePattern {
      */
     public static List<Segment> parse(String pattern) {
         List<Segment> segments = new ArrayList<>();
+        Set<String> names = new HashSet<>();
         int depth = 0;
         int start = 0;
         for (int i = 0; i <= pattern.length(); i++) {
@@ -64,7 +69,11 @@ public final class RoutePattern {
                 }
             } else if (c == '/' && depth == 0) {
                 if (i > start) {
-                    segments.add(segment(pattern, pattern.substring(start, i)));
+                    Segment segment = segment(pattern, pattern.substring(start, i));
+                    if (segment instanceof Variable variable && !names.add(variable.name())) {
+                        throw refused(pattern, "variable " + variable.name() + " appears more than once");
+                    }
+                    segments.add(segment);
                 }
                 start = i + 1;
             }

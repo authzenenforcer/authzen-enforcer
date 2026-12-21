@@ -231,6 +231,9 @@ warning is logged once:
 - more than one static segment after the last variable: `/documents/{id}/comments/recent`;
 - wildcards, catch-all variables and segments that mix text and variables: `/files/**`,
   `/files/{*path}`, `/documents/{id}.json`;
+- a variable name that appears twice: `/docs/{id}/comments/{id}`. Spring rejects such a mapping at
+  startup; a framework that accepts it, such as Quarkus REST, keeps one value for the name, so the
+  parent would get the value of another segment;
 - a variable whose type would be the collection type, as in `/collection/{id}` (or
   `/collections/{id}` when singularizing): a caller choosing the id `documents` would otherwise
   name the same resource as `GET /documents`. Name its type with `typeName(...)`.
