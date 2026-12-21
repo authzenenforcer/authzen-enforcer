@@ -19,13 +19,14 @@ import java.util.Set;
  *   <tr><td>POST</td><td>{@code create}</td><td>{@code create}</td></tr>
  *   <tr><td>PUT, PATCH</td><td>{@code update}</td><td>{@code update}</td></tr>
  *   <tr><td>DELETE</td><td>{@code delete}</td><td>{@code delete}</td></tr>
- *   <tr><td>OPTIONS</td><td colspan="2">not enforced (CORS preflight)</td></tr>
  * </table>
- * A method outside the dictionary has no action, and its requests are denied unless the action is
- * set explicitly. Actions are looked up in any case, so {@code delete} is enforced like
- * {@code DELETE}; a method is only exempt if it matches an exempt method exactly, since HTTP method
- * tokens are case-sensitive and {@code options} is not a CORS preflight. A POST is not always a create, as in {@code /search}; such endpoints should set
- * their action explicitly.
+ * A method outside the dictionary, such as {@code OPTIONS}, has no action, and its requests are
+ * denied unless the action is set explicitly. No method is exempt by default: a CORS preflight is
+ * answered by the framework before any handler runs, so an {@code OPTIONS} request that reaches the
+ * enforcer is one that a handler of the application serves. Actions are looked up in any case, so
+ * {@code delete} is enforced like {@code DELETE}; a method is only exempt if it matches an exempt
+ * method exactly, since HTTP method tokens are case-sensitive. A POST is not always a create, as in
+ * {@code /search}; such endpoints should set their action explicitly.
  *
  * <p>Implementations must be thread-safe.
  */
@@ -91,7 +92,6 @@ public interface ActionMapper {
             map("PUT", "update");
             map("PATCH", "update");
             map("DELETE", "delete");
-            notEnforced("OPTIONS");
         }
 
         /**
@@ -154,7 +154,7 @@ public interface ActionMapper {
                     return pair == null ? Optional.empty() : Optional.of(pair[collection ? 1 : 0]);
                 }
 
-                // Exact: options is an unknown method, not a CORS preflight
+                // Exact: HTTP method tokens are case-sensitive, so another spelling is another method
                 @Override
                 public boolean enforces(String method) {
                     return !skipped.contains(Objects.requireNonNull(method, "method must not be null"));

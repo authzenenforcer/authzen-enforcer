@@ -30,7 +30,7 @@ if (!result.isAllowed()) {
 |---|---|---|---|
 | `PERMITTED` | yes | | the PDP permitted the request |
 | `DENIED` | no | 403 | the PDP denied the request |
-| `NOT_ENFORCED` | yes | | the method is exempt, such as a CORS preflight (`OPTIONS`) |
+| `NOT_ENFORCED` | yes | | the action mapper exempts the method; no method is exempt by default |
 | `UNAUTHENTICATED` | no | 401 | the caller is anonymous and no anonymous subject is configured |
 | `REFUSED` | no | 403 | nothing could be inferred safely, or the resource property loader found no such resource; `getReason()` says why |
 | `FAILED` | no | 403 or 503 | no decision: the PDP failed, its circuit breaker is open, an inference component threw, or the resource property loader failed or did not answer in time |
@@ -180,14 +180,18 @@ parameter would let the caller choose the parent. An inferred property cannot be
 | `POST` | `create` | `create` |
 | `PUT`, `PATCH` | `update` | `update` |
 | `DELETE` | `delete` | `delete` |
-| `OPTIONS` | not enforced (CORS preflight) | not enforced |
 
 A `POST` is not always a create, as in `/search`; set the action of such endpoints explicitly.
-`ActionMapper.builder()` changes the dictionary. A method without an action is refused.
+`ActionMapper.builder()` changes the dictionary. A method without an action, such as `OPTIONS`, is
+refused unless the endpoint sets its action.
 
-Actions are looked up in any case, but only the exact token `OPTIONS` is exempt. HTTP method
-tokens are case-sensitive, and a framework passes an unknown token such as `options` on to a
-handler mapped without a method; it is enforced and, having no action, refused.
+No method is exempt by default. A CORS preflight is answered by the framework before any handler
+runs, and the framework integrations leave it out, so an `OPTIONS` request that reaches the
+enforcer is one that a handler of the application serves; it is enforced like any other method.
+`ActionMapper.builder().notEnforced(method)` exempts a method. Actions are looked up in any case,
+but only the exact token is exempt: HTTP method tokens are case-sensitive, and a framework passes
+an unknown token such as `options` on to a handler mapped without a method; it is enforced and,
+having no action, refused.
 
 ## Resource
 

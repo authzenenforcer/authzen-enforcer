@@ -19,7 +19,7 @@ public final class Inference {
         /** The PDP is to evaluate the request in {@link #getRequest()}. */
         EVALUATE,
 
-        /** The request is not authorized at all, such as a CORS preflight ({@code OPTIONS}). */
+        /** The request is not authorized at all: the action mapper exempts its method. */
         NOT_ENFORCED,
 
         /** The caller is anonymous and no anonymous subject is configured. The request is denied. */

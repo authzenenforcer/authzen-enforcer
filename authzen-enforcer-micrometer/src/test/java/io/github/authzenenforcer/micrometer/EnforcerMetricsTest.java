@@ -21,8 +21,8 @@ class EnforcerMetricsTest {
     private static final class Audit implements PepListener {
     }
 
-    // A preflight is not enforced, so the enforcer never calls the client
-    private static final RequestDescription PREFLIGHT = RequestDescription.builder().method("OPTIONS")
+    // An anonymous caller is denied without asking the PDP, so the enforcer never calls the client
+    private static final RequestDescription ANONYMOUS = RequestDescription.builder().method("GET")
             .routePattern("/documents/{id}").pathVariable("id", "42").build();
 
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
@@ -55,7 +55,7 @@ class EnforcerMetricsTest {
         assertEquals(0, dropped(Audit.class.getName()));
 
         for (int i = 0; i < AuthZenClient.Builder.DEFAULT_LISTENER_QUEUE_CAPACITY + 10; i++) {
-            enforcer.enforce(PREFLIGHT, PermissionSpec.none());
+            enforcer.enforce(ANONYMOUS, PermissionSpec.none());
         }
 
         long expected = enforcer.listenerDrops().getListeners().get(0).getDropped(EventType.ENFORCEMENT_COMPLETED);

@@ -134,15 +134,32 @@ class EnforcerTest {
     }
 
     @Test
-    void doesNotAskThePdpAboutAPreflight() {
+    void doesNotAskThePdpAboutAMethodThatTheMapperExempts() {
         StubClient pdp = new StubClient();
-        RequestDescription preflight = RequestDescription.builder().method("OPTIONS").routePattern("/documents/{id}")
+        RequestDescription options = RequestDescription.builder().method("OPTIONS").routePattern("/documents/{id}")
                 .pathVariable("id", "42").build();
+        RequestInferrer inferrer = RequestInferrer.builder()
+                .actionMapper(ActionMapper.builder().notEnforced("OPTIONS").build())
+                .build();
 
-        EnforcementResult result = Enforcer.builder(pdp.client()).build().enforce(preflight, PermissionSpec.none());
+        EnforcementResult result = Enforcer.builder(pdp.client()).inferrer(inferrer).build()
+                .enforce(options, PermissionSpec.none());
 
         assertEquals(Outcome.NOT_ENFORCED, result.getOutcome());
         assertTrue(result.isAllowed());
+        assertTrue(pdp.requests.isEmpty());
+    }
+
+    @Test
+    void refusesAnOptionsRequestWithoutAskingThePdp() {
+        StubClient pdp = new StubClient();
+        RequestDescription options = RequestDescription.builder().method("OPTIONS").routePattern("/documents/{id}")
+                .pathVariable("id", "42").claims(ALICE).build();
+
+        EnforcementResult result = Enforcer.builder(pdp.client()).build().enforce(options, PermissionSpec.none());
+
+        assertEquals(Outcome.REFUSED, result.getOutcome());
+        assertFalse(result.isAllowed());
         assertTrue(pdp.requests.isEmpty());
     }
 

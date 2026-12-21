@@ -25,16 +25,19 @@ class ActionMapperTest {
     }
 
     @Test
-    void leavesCorsPreflightsUnchecked() {
-        assertFalse(ActionMapper.defaults().enforces("OPTIONS"));
+    void enforcesOptionsWithoutAnAction() {
+        assertTrue(ActionMapper.defaults().enforces("OPTIONS"), "the framework answers a CORS preflight itself");
         assertEquals(Optional.empty(), ActionMapper.defaults().action("OPTIONS", false));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"options", "Options", "OPTIONs"})
     void exemptsOnlyTheExactMethodToken(String method) {
-        assertTrue(ActionMapper.defaults().enforces(method), "an unknown method, not a CORS preflight");
-        assertEquals(Optional.empty(), ActionMapper.defaults().action(method, false));
+        ActionMapper mapper = ActionMapper.builder().notEnforced("OPTIONS").build();
+
+        assertFalse(mapper.enforces("OPTIONS"));
+        assertTrue(mapper.enforces(method), "another spelling is another method");
+        assertEquals(Optional.empty(), mapper.action(method, false));
     }
 
     @Test
