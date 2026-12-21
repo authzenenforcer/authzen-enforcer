@@ -7,6 +7,8 @@ the API.
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-21
+
 ### Fixed
 
 - A handler that the application maps to `OPTIONS` is enforced. `ActionMapper.defaults()` exempted
@@ -401,7 +403,8 @@ First release.
   and propagates the W3C trace context to the PDP.
 - `authzen-enforcer-bom` for aligning the versions of the modules.
 
-[Unreleased]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.5.0...v0.6.0
