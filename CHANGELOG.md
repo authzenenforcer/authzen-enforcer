@@ -17,6 +17,12 @@ the API.
   warns about such a handler. `ActionMapper.builder().notEnforced("OPTIONS")` restores the old
   behavior. This changes behavior: such handlers answer 403 unless they set an action
   ([#189](https://github.com/authzenenforcer/authzen-enforcer/issues/189)).
+- A route pattern that repeats a variable name, such as `/docs/{id}/comments/{id}`, is refused like
+  other routes that cannot be inferred safely, at request time and by the startup check. A framework
+  that accepts such a pattern keeps one value for the name, so the parent sent to the PDP took the
+  value of another segment. Spring MVC and WebFlux reject such mappings at startup; Quarkus REST
+  accepts them and keeps the last value
+  ([#190](https://github.com/authzenenforcer/authzen-enforcer/issues/190)).
 
 - The `User-Agent` header carries the version of core in a shaded jar or an uber-jar too. The
   version came from the manifest of the jar the classes were loaded from; when they are merged into

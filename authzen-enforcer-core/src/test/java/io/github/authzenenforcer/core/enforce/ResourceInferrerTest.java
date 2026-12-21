@@ -99,7 +99,9 @@ class ResourceInferrerTest {
         "/documents/{id}/{version} | does not follow a static segment",
         "/documents/{id}/comments/recent | more than one static segment",
         "/ | no segments",
-        "/documents/** | wildcard"
+        "/documents/** | wildcard",
+        "/docs/{id}/comments/{id} | variable id appears more than once",
+        "/docs/{id}/comments/{ id : [0-9]+ } | variable id appears more than once"
     })
     void refusesRoutesItCannotInferFromSafely(String pattern, String reason) {
         RequestDescription request = request("GET", pattern, Map.of("tenant", "t", "id", "1", "version", "2"));
