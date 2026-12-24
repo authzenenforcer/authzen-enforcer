@@ -11,9 +11,15 @@ import io.github.authzenenforcer.core.internal.client.CallResult;
 import io.github.authzenenforcer.core.internal.concurrent.Timeouts;
 import io.github.authzenenforcer.core.internal.event.EventDispatcher;
 import io.github.authzenenforcer.core.internal.text.LogText;
+import io.github.authzenenforcer.core.model.Action;
+import io.github.authzenenforcer.core.model.EvaluationItem;
 import io.github.authzenenforcer.core.model.EvaluationRequest;
 import io.github.authzenenforcer.core.model.EvaluationResponse;
+import io.github.authzenenforcer.core.model.EvaluationsRequest;
+import io.github.authzenenforcer.core.model.EvaluationsResponse;
+import io.github.authzenenforcer.core.model.EvaluationsSemantic;
 import io.github.authzenenforcer.core.model.Resource;
+import io.github.authzenenforcer.core.model.Subject;
 import io.github.authzenenforcer.core.spi.PepListener;
 
 import java.lang.System.Logger.Level;
@@ -48,6 +54,10 @@ import java.util.concurrent.atomic.AtomicReference;
  *     response.sendError(result.getStatus().getAsInt());
  * }
  * }</pre>
+ *
+ * <p>A framework whose security model checks named permissions rather than routes decides about a
+ * {@link PermissionRequest} instead, with {@link #enforce(PermissionRequest)}: the resource and
+ * the actions are given, and only the subject is inferred.
  *
  * <p>The enforcer fails closed. It never throws for a request that cannot be decided: a request
  * that cannot be inferred is {@linkplain EnforcementResult.Outcome#REFUSED refused}, an anonymous
@@ -128,31 +138,32 @@ public final class Enforcer {
     public EnforcementResult enforce(RequestDescription request, PermissionSpec spec) {
         long start = System.nanoTime();
         Inferred inferred = infer(request, spec);
+        Origin origin = route(request);
         if (inferred.result == null && loader != null) {
             inferred = loadAndWait(request, start, inferred);
         }
         if (inferred.result != null) {
-            return publish(request, start, inferred.result);
+            return publish(origin, start, inferred.result);
         }
         EvaluationRequest evaluation = inferred.evaluation;
         CompletableFuture<EvaluationResponse> call;
         try {
             call = call(evaluation);
         } catch (RuntimeException e) {
-            return publish(request, start, failed(evaluation, e));
+            return publish(origin, start, failed(evaluation, e));
         }
         try {
-            return publish(request, start, decided(evaluation, call.get(), null));
+            return publish(origin, start, decided(evaluation, call.get(), null));
         } catch (InterruptedException e) {
             call.cancel(true);
             Thread.currentThread().interrupt();
-            publishCancelled(request, start);
+            publishCancelled(origin, start);
             CancellationException cancelled = new CancellationException("Interrupted while waiting for the PDP");
             cancelled.initCause(e);
             throw cancelled;
         } catch (ExecutionException | CancellationException e) {
             // A cancel that did not come from this caller is a failure like any other
-            return publish(request, start, decided(evaluation, null, e));
+            return publish(origin, start, decided(evaluation, null, e));
         }
     }
 
@@ -171,6 +182,7 @@ public final class Enforcer {
     public CompletionStage<EnforcementResult> enforceAsync(RequestDescription request, PermissionSpec spec) {
         long start = System.nanoTime();
         Inferred inferred = infer(request, spec);
+        Origin origin = route(request);
         // The step in progress: loading the resource properties or calling the PDP
         AtomicReference<CompletableFuture<?>> step = new AtomicReference<>();
         CallResult.Completer<EnforcementResult> completer = CallResult.create(() -> {
@@ -181,18 +193,18 @@ public final class Enforcer {
         });
         CallResult<EnforcementResult> result = completer.result();
         if (inferred.result != null) {
-            completer.succeed(publish(request, start, inferred.result));
+            completer.succeed(publish(origin, start, inferred.result));
             return result;
         }
         if (loader == null) {
-            send(request, start, inferred.evaluation, step, completer);
+            send(origin, start, inferred.evaluation, step, completer);
             return result;
         }
         CompletableFuture<LoadedProperties> load;
         try {
             load = startLoad(inferred.evaluation, request);
         } catch (RuntimeException e) {
-            completer.succeed(publish(request, start, loadFailed(inferred.evaluation, e)));
+            completer.succeed(publish(origin, start, loadFailed(inferred.evaluation, e)));
             return result;
         }
         step.set(load);
@@ -208,35 +220,201 @@ public final class Enforcer {
         } catch (RuntimeException e) {
             // A faulty future of the loader; the result must still complete
             load.cancel(true);
-            completer.succeed(publish(request, start, loadFailed(inferred.evaluation, e)));
+            completer.succeed(publish(origin, start, loadFailed(inferred.evaluation, e)));
             return result;
         }
         Inferred before = inferred;
         timed.whenComplete((loaded, error) -> {
             if (result.isCancelled()) {
-                publishCancelled(request, start);
+                publishCancelled(origin, start);
                 return;
             }
             Inferred after = loaded(before, loaded, error);
             if (after.result == null) {
-                send(request, start, after.evaluation, step, completer);
+                send(origin, start, after.evaluation, step, completer);
             } else if (completer.succeed(after.result)) {
-                publish(request, start, after.result);
+                publish(origin, start, after.result);
             } else {
-                publishCancelled(request, start);
+                publishCancelled(origin, start);
             }
         });
         return result;
     }
 
-    private void send(RequestDescription request, long start, EvaluationRequest evaluation,
+    /**
+     * Decides about a permission check without a route, waiting for the PDP if it has to be asked.
+     *
+     * <p>The subject comes from the claims as for a route: from the inferrer's
+     * {@link SubjectResolver}, or its anonymous subject for a caller without claims. An anonymous
+     * caller without an anonymous subject is
+     * {@linkplain EnforcementResult.Outcome#UNAUTHENTICATED unauthenticated}, and claims that the
+     * resolver refuses are {@linkplain EnforcementResult.Outcome#REFUSED refused}; the PDP is not
+     * asked about either. The route-based parts of the inferrer, the resource property loader and
+     * the route overrides do not take part.
+     *
+     * <p>One action is asked about with an Access Evaluation request. Several actions are asked about
+     * with one Access Evaluations request with the {@code deny_on_first_deny} semantic, and the check
+     * is {@linkplain EnforcementResult.Outcome#PERMITTED permitted} only if the PDP permits every one
+     * of them. The result reports the evaluation that decided: the first one denied, or the last one
+     * when all are permitted; without a decision, the first one. The {@link EnforcementPolicy}
+     * applies as for a route, and listeners get an {@link EnforcementCompleted} event of kind
+     * {@link EnforcementCompleted.Kind#PERMISSION}.
+     *
+     * @param request the permission check
+     * @return the result
+     * @throws CancellationException if the thread was interrupted while it waited for the PDP; the
+     *                               interrupt flag stays set and the call to the PDP is stopped
+     */
+    public EnforcementResult enforce(PermissionRequest request) {
+        CallResult<EnforcementResult> result = check(request);
+        try {
+            return result.get();
+        } catch (InterruptedException e) {
+            result.cancel(true);
+            Thread.currentThread().interrupt();
+            CancellationException cancelled = new CancellationException("Interrupted while waiting for the PDP");
+            cancelled.initCause(e);
+            throw cancelled;
+        } catch (ExecutionException e) {
+            // The result never completes exceptionally; should it ever, the check is not let through
+            return EnforcementResult.failed(null, asAuthZenException(e), policy.getErrorStatus());
+        }
+    }
+
+    /**
+     * Decides about a permission check without a route, without blocking; see
+     * {@link #enforce(PermissionRequest)}.
+     *
+     * <p>The stage cannot be completed by its holder. Cancelling it, or the future that
+     * {@code toCompletableFuture()} returns, stops the call to the PDP, as described in
+     * {@link AuthZenClient#evaluateAsync}.
+     *
+     * @param request the permission check
+     * @return a stage completed with the result, never exceptionally unless it was cancelled
+     */
+    public CompletionStage<EnforcementResult> enforceAsync(PermissionRequest request) {
+        return check(request);
+    }
+
+    private CallResult<EnforcementResult> check(PermissionRequest request) {
+        Objects.requireNonNull(request, "request must not be null");
+        long start = System.nanoTime();
+        AtomicReference<CompletableFuture<?>> step = new AtomicReference<>();
+        CallResult.Completer<EnforcementResult> completer = CallResult.create(() -> {
+            CompletableFuture<?> current = step.get();
+            if (current != null) {
+                current.cancel(true);
+            }
+        });
+        CallResult<EnforcementResult> result = completer.result();
+        Subject subject;
+        try {
+            Optional<Subject> resolved = inferrer.subject(request.getClaims());
+            if (resolved.isEmpty()) {
+                completer.succeed(publish(PERMISSION, start, EnforcementResult.unauthenticated()));
+                return result;
+            }
+            subject = resolved.get();
+        } catch (InferenceException e) {
+            inferrer.refused(e);
+            completer.succeed(publish(PERMISSION, start, EnforcementResult.refused(e.getMessage())));
+            return result;
+        } catch (RuntimeException e) {
+            completer.succeed(publish(PERMISSION, start, componentFailed(e)));
+            return result;
+        }
+        List<EvaluationRequest> evaluations = new ArrayList<>();
+        for (String action : request.getActions()) {
+            evaluations.add(EvaluationRequest.of(subject, Action.of(action), request.getResource()));
+        }
+        if (evaluations.size() == 1) {
+            send(PERMISSION, start, evaluations.get(0), step, completer);
+        } else {
+            sendAll(start, subject, request, evaluations, step, completer);
+        }
+        return result;
+    }
+
+    // One Access Evaluations request: the subject and the resource as defaults, one item per action
+    private void sendAll(long start, Subject subject, PermissionRequest request, List<EvaluationRequest> evaluations,
+            AtomicReference<CompletableFuture<?>> step, CallResult.Completer<EnforcementResult> completer) {
+        CallResult<EnforcementResult> result = completer.result();
+        EvaluationsRequest.Builder batch = EvaluationsRequest.builder()
+                .subject(subject)
+                .resource(request.getResource())
+                .semantic(EvaluationsSemantic.DENY_ON_FIRST_DENY);
+        for (String action : request.getActions()) {
+            batch.evaluation(EvaluationItem.builder().action(Action.of(action)).build());
+        }
+        CompletableFuture<EvaluationsResponse> call;
+        try {
+            call = callAll(batch.build());
+        } catch (RuntimeException e) {
+            completer.succeed(publish(PERMISSION, start, failed(evaluations.get(0), e)));
+            return;
+        }
+        step.set(call);
+        // A cancel before the line above found no call to stop
+        if (result.isCancelled()) {
+            call.cancel(true);
+        }
+        call.whenComplete((response, error) -> {
+            EnforcementResult outcome = decidedAll(evaluations, response, error);
+            if (completer.succeed(outcome)) {
+                publish(PERMISSION, start, outcome);
+            } else {
+                publishCancelled(PERMISSION, start);
+            }
+        });
+    }
+
+    private CompletableFuture<EvaluationsResponse> callAll(EvaluationsRequest batch) {
+        CompletionStage<EvaluationsResponse> stage = Objects.requireNonNull(client.evaluationsAsync(batch),
+                "the client returned no stage");
+        return Objects.requireNonNull(stage.toCompletableFuture(), "the client's stage returned no future");
+    }
+
+    // Never throws. Permitted only if every item is; a response that stops without a deny, or that
+    // answers another number of items, has no decision
+    private EnforcementResult decidedAll(List<EvaluationRequest> evaluations, EvaluationsResponse response,
+            Throwable error) {
+        EvaluationRequest first = evaluations.get(0);
+        try {
+            if (error != null) {
+                return failed(first, error);
+            }
+            if (response == null) {
+                return failed(first, new PdpProtocolException("The client completed the evaluations without a response"));
+            }
+            if (response.getRequested() != evaluations.size()) {
+                return failed(first, new PdpProtocolException("The client answered " + response.getRequested()
+                        + " evaluations for " + evaluations.size() + " requested"));
+            }
+            for (int i = 0; i < evaluations.size(); i++) {
+                Optional<EvaluationResponse> item = response.get(i);
+                if (item.isEmpty()) {
+                    return failed(first, new PdpProtocolException("Evaluations response stopped at item " + i
+                            + " without a deny"));
+                }
+                if (!item.get().getDecision()) {
+                    return EnforcementResult.decided(evaluations.get(i), item.get());
+                }
+            }
+            int last = evaluations.size() - 1;
+            return EnforcementResult.decided(evaluations.get(last), response.get(last).orElseThrow());
+        } catch (RuntimeException | Error e) {
+            return EnforcementResult.failed(first, asAuthZenException(e), policy.getErrorStatus());
+        }
+    }
+
+    private void send(Origin origin, long start, EvaluationRequest evaluation,
             AtomicReference<CompletableFuture<?>> step, CallResult.Completer<EnforcementResult> completer) {
         CallResult<EnforcementResult> result = completer.result();
         CompletableFuture<EvaluationResponse> call;
         try {
             call = call(evaluation);
         } catch (RuntimeException e) {
-            completer.succeed(publish(request, start, failed(evaluation, e)));
+            completer.succeed(publish(origin, start, failed(evaluation, e)));
             return;
         }
         step.set(call);
@@ -247,9 +425,9 @@ public final class Enforcer {
         call.whenComplete((response, error) -> {
             EnforcementResult outcome = decided(evaluation, response, error);
             if (completer.succeed(outcome)) {
-                publish(request, start, outcome);
+                publish(origin, start, outcome);
             } else {
-                publishCancelled(request, start);
+                publishCancelled(origin, start);
             }
         });
     }
@@ -268,7 +446,7 @@ public final class Enforcer {
         } catch (InterruptedException e) {
             load.cancel(true);
             Thread.currentThread().interrupt();
-            publishCancelled(request, start);
+            publishCancelled(route(request), start);
             CancellationException cancelled = new CancellationException(
                     "Interrupted while waiting for the resource properties");
             cancelled.initCause(e);
@@ -386,6 +564,19 @@ public final class Enforcer {
         return policy;
     }
 
+    // A faulty custom component, such as a subject resolver; fail-open is for the PDP only. Its
+    // message and those of its causes may hold claim values, so only their types are logged
+    private EnforcementResult componentFailed(RuntimeException e) {
+        if (componentWarnings.allow()) {
+            LOGGER.log(Level.WARNING, "Inferring the evaluation request failed with " + e.getClass().getName()
+                    + "; the request is denied (logged at most once a minute, every time at debug level)");
+        }
+        if (LOGGER.isLoggable(Level.DEBUG)) {
+            LOGGER.log(Level.DEBUG, "Inferring the evaluation request failed: " + types(e));
+        }
+        return EnforcementResult.failed(null, asAuthZenException(e), policy.getErrorStatus());
+    }
+
     private static long nanos(Duration timeout) {
         try {
             return Math.min(timeout.toNanos(), MAX_TIMEOUT_NANOS);
@@ -401,17 +592,7 @@ public final class Enforcer {
         try {
             inference = inferrer.infer(request, spec);
         } catch (RuntimeException e) {
-            // A faulty custom component, such as a subject resolver; fail-open is for the PDP only.
-            // Its message and those of its causes may hold claim values, so only their types are logged
-            if (componentWarnings.allow()) {
-                LOGGER.log(Level.WARNING, "Inferring the evaluation request failed with " + e.getClass().getName()
-                        + "; the request is denied (logged at most once a minute, every time at debug level)");
-            }
-            if (LOGGER.isLoggable(Level.DEBUG)) {
-                LOGGER.log(Level.DEBUG, "Inferring the evaluation request failed: " + types(e));
-            }
-            return new Inferred(null, EnforcementResult.failed(null, asAuthZenException(e),
-                    policy.getErrorStatus()));
+            return new Inferred(null, componentFailed(e));
         }
         switch (inference.getKind()) {
             case EVALUATE:
@@ -470,7 +651,7 @@ public final class Enforcer {
     }
 
     // Called only for a result the caller gets, so that a cancelled request is not counted as let through
-    private EnforcementResult publish(RequestDescription request, long start, EnforcementResult result) {
+    private EnforcementResult publish(Origin origin, long start, EnforcementResult result) {
         if (result.getOutcome() == EnforcementResult.Outcome.FAILED_OPEN) {
             long count = failOpenWarnings.count();
             if (failOpenWarnings.allow()) {
@@ -482,7 +663,7 @@ public final class Enforcer {
             warnFailed(result.getFailure().orElseThrow());
         }
         if (events.isActive()) {
-            events.publish(event(request, start)
+            events.publish(event(origin, start)
                     .outcome(result.getOutcome())
                     .reason(result.getReason().orElse(null))
                     .failure(result.getFailure().orElse(null))
@@ -540,18 +721,32 @@ public final class Enforcer {
         }
     }
 
-    private void publishCancelled(RequestDescription request, long start) {
+    private void publishCancelled(Origin origin, long start) {
         if (events.isActive()) {
-            events.publish(event(request, start).build());
+            events.publish(event(origin, start).build());
         }
     }
 
-    private static EnforcementCompleted.Builder event(RequestDescription request, long start) {
-        return EnforcementCompleted.builder()
-                .method(request.getMethod())
-                .routePattern(request.getRoutePattern())
+    private static EnforcementCompleted.Builder event(Origin origin, long start) {
+        return origin.event()
                 .duration(Duration.ofNanos(System.nanoTime() - start))
                 .time(Instant.now());
+    }
+
+    private static final Origin PERMISSION = () -> EnforcementCompleted.builder()
+            .kind(EnforcementCompleted.Kind.PERMISSION);
+
+    private static Origin route(RequestDescription request) {
+        return () -> EnforcementCompleted.builder()
+                .method(request.getMethod())
+                .routePattern(request.getRoutePattern());
+    }
+
+    // What an enforcement event describes: a route or a permission check
+    @FunctionalInterface
+    private interface Origin {
+
+        EnforcementCompleted.Builder event();
     }
 
     @Override

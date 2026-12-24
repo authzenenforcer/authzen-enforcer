@@ -7,6 +7,16 @@ the API.
 
 ## [Unreleased]
 
+### Added
+
+- `Enforcer.enforce(PermissionRequest)` and `enforceAsync(PermissionRequest)` decide about a
+  permission check without a route: a resource and one or more actions, all of which must be
+  permitted. The subject, the policy, the warnings and the listener event work as for a route.
+  Several actions are sent as one Access Evaluations request with `deny_on_first_deny`
+  ([#195](https://github.com/authzenenforcer/authzen-enforcer/issues/195)).
+- `EnforcementCompleted.getKind()` tells a request to a route from a permission check, whose method
+  and route pattern are empty ([#195](https://github.com/authzenenforcer/authzen-enforcer/issues/195)).
+
 ## [0.6.3] - 2026-12-21
 
 ### Fixed
