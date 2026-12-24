@@ -13,8 +13,8 @@ BOM do not ship code.
 - P1 End user of the protected application: any HTTP client, authenticated or not. Controls: the method, path,
   path variables, query, headers and body of requests to the application, and the claims of tokens that their
   issuer gave them. In the core API this data reaches the library through `RequestDescription`, path variables,
-  token claims, and the ids, properties and context that the application copies into a request. Trusted for:
-  nothing.
+  token claims, the claims of a `PermissionRequest`, and the ids, properties and context that the application
+  copies into a request. Trusted for: nothing.
 - P2 The PDP and the hosts its metadata names. Controls: HTTP status, headers (`X-Request-ID`, `Cache-Control`,
   `Expires`, `Date`, `Age`, `WWW-Authenticate`, `DPoP-Nonce`) and bodies of metadata, evaluation and search
   responses. Trusted for: the decision of a valid response. Not trusted for the size, structure or consistency of
@@ -131,11 +131,12 @@ another team or a vendor. The library has no notion of tenants; one client talks
 - paths: `authzen-enforcer-core/src/main/java/io/github/authzenenforcer/core/enforce/**`,
   `authzen-enforcer-core/src/main/java/io/github/authzenenforcer/core/internal/enforce/**`
 - reached by: P1, P4
-- input: HTTP method, matched route pattern, path variables, token claims; annotations and route overrides of P4
+- input: HTTP method, matched route pattern, path variables, token claims; the resource and actions of a
+  permission check that the framework integration names; annotations and route overrides of P4
 - invariants:
-  - I12 Resource type and id come from the matched route pattern and its variables, never from the raw URI; a route
-    whose resource cannot be inferred safely is denied without asking the PDP. Enforced: `enforce/RequestInferrer`
-    `infer`, `check`; `enforce/ResourceInferrer`.
+  - I12 For a request to a route, resource type and id come from the matched route pattern and its variables,
+    never from the raw URI; a route whose resource cannot be inferred safely is denied without asking the PDP.
+    Enforced: `enforce/RequestInferrer` `infer`, `check`; `enforce/ResourceInferrer`.
   - I13 A path variable id that is empty, contains a control character or is longer than `maxIdLength` is refused.
     Enforced: `enforce/ResourceInferrer`.
   - I14 Actions are looked up by method case-insensitively. No method is exempt by default; a configured exempt
@@ -143,11 +144,15 @@ another team or a vendor. The library has no notion of tenants; one client talks
     method. A handler mapped to `OPTIONS` runs only after a permit, or with an explicit action. Enforced:
     `enforce/ActionMapper` `enforces`, `action`.
   - I15 An unauthenticated caller is denied without asking the PDP unless an anonymous subject is configured.
-    Enforced: `enforce/RequestInferrer`.
+    Enforced: `enforce/RequestInferrer` `infer`, `subject`.
   - I16 Fail-open applies only to `PdpCommunicationException`; a resource property loader failure denies.
     Enforced: `enforce/Enforcer`, `enforce/EnforcementPolicy`.
   - I17 Claims such as `email` and `preferred_username` reach the subject only when mapped; a service account is
     recognized only by `client_id`. Enforced: `enforce/SubjectResolver`.
+  - I28 A permission check without a route (`PermissionRequest`) gets the same subject, policy and fail-open rule
+    as a route (I15, I16, I17). Several actions are one Access Evaluations request with `deny_on_first_deny`; the
+    check is permitted only when the PDP permits every requested item, and a response that answers another number
+    of items or stops without a deny has no decision. Enforced: `enforce/Enforcer` `check`, `decidedAll`.
 - sinks: the evaluation request sent to the PDP; the allow or deny result given to the framework
 
 ### S4 Spring Boot starter
@@ -182,6 +187,8 @@ another team or a vendor. The library has no notion of tenants; one client talks
   - I24 Metric tags carry no identifiers, and a status outside 100–599 becomes `invalid`. Enforced:
     `micrometer/MicrometerPepListener`.
   - I25 The listener queue is bounded in events and bytes. Enforced: `internal/event/EventDispatcher`.
+  - I29 An enforcement event of kind `PERMISSION` names no permission, since that name is the resource id and can
+    come from the request. Enforced: `event/EnforcementCompleted`, `enforce/Enforcer`.
 - sinks: logs, meter registries, span exporters
 
 ### S6 Build and release
