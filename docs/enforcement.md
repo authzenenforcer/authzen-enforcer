@@ -98,6 +98,32 @@ log what it returns as a warning.
 `Enforcer.Builder.listener(...)` registers a `PepListener` that gets an `EnforcementCompleted`
 event for every request: its method, route pattern, outcome, reason or failure, and duration. The
 event carries no subject or resource; the client's `CallCompleted` event reports the evaluation.
+`getKind()` tells a request to a route (`ROUTE`) from a permission check (`PERMISSION`), whose
+method and route pattern are empty.
+
+## Permission checks
+
+Frameworks whose security model checks named permissions rather than routes, such as
+`@PermissionsAllowed` in Quarkus, have no route to infer from. They name the resource and the
+actions in a `PermissionRequest`:
+
+```java
+EnforcementResult result = enforcer.enforce(PermissionRequest.builder()
+        .claims(jwtClaims)                      // none for an anonymous caller
+        .resource(Resource.of("document", "handbook"))
+        .actions(List.of("read", "update"))     // every one must be permitted
+        .build());
+```
+
+The subject comes from the claims as for a route, with the inferrer's `SubjectResolver` and
+anonymous subject; an anonymous caller without an anonymous subject is
+`UNAUTHENTICATED`, and claims the resolver refuses are `REFUSED`, without asking the PDP. One
+action is sent as an Access Evaluation request. Several actions are sent as one Access Evaluations
+request with `deny_on_first_deny`, and the check is `PERMITTED` only if the PDP permits every one.
+`getRequest()` and `getResponse()` of the result report the evaluation that decided: the first one
+denied, or the last one when all are permitted. The policy, the warnings, cancellation and the
+listener event work as for a route; route overrides and the resource property loader do not take
+part.
 
 ## Inference
 

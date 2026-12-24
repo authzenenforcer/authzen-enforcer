@@ -139,6 +139,21 @@ public final class RequestInferrer {
         }
     }
 
+    // The subject of a permission check, from the same resolver and anonymous subject as a route; empty
+    // for an anonymous caller without an anonymous subject. Throws what the resolver throws.
+    Optional<Subject> subject(Optional<Map<String, Object>> claims) {
+        if (claims.isEmpty()) {
+            return Optional.ofNullable(anonymousSubject);
+        }
+        return Optional.of(Objects.requireNonNull(subjectResolver.resolve(claims.get()),
+                "the subject resolver returned no subject"));
+    }
+
+    // Logs a permission check that the subject resolver refused, as for a route
+    void refused(InferenceException e) {
+        log(e);
+    }
+
     /**
      * Checks, before any request arrives, whether requests to a route can be inferred. Framework
      * integrations call this at startup for every protected route and log what it returns. It

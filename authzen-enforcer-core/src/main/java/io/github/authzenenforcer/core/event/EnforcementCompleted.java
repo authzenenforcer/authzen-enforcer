@@ -17,11 +17,26 @@ import java.util.Optional;
  * {@link EventContent} says. The route pattern is the one the framework matched, so the number of
  * routes is bounded; the method is the caller's and may be any token.
  *
+ * <p>A {@linkplain Kind#PERMISSION permission check} has no route: its method and route pattern are
+ * empty unless the integration sets them. It names no permission either, since the name of a
+ * permission is the id of its resource.
+ *
  * <p>Instances are immutable and thread-safe. The SDK creates them; the builder lets tests of a
  * listener create their own.
  */
 public final class EnforcementCompleted {
 
+    /** What was enforced. */
+    public enum Kind {
+
+        /** A request to a route; see {@link io.github.authzenenforcer.core.enforce.RequestDescription}. */
+        ROUTE,
+
+        /** A permission check without a route; see {@link io.github.authzenenforcer.core.enforce.PermissionRequest}. */
+        PERMISSION
+    }
+
+    private final Kind kind;
     private final String method;
     private final String routePattern;
     private final EnforcementResult.Outcome outcome;
@@ -31,8 +46,14 @@ public final class EnforcementCompleted {
     private final Instant time;
 
     private EnforcementCompleted(Builder builder) {
-        this.method = Objects.requireNonNull(builder.method, "method is required");
-        this.routePattern = Objects.requireNonNull(builder.routePattern, "routePattern is required");
+        this.kind = builder.kind;
+        if (kind == Kind.ROUTE) {
+            this.method = Objects.requireNonNull(builder.method, "method is required");
+            this.routePattern = Objects.requireNonNull(builder.routePattern, "routePattern is required");
+        } else {
+            this.method = builder.method != null ? builder.method : "";
+            this.routePattern = builder.routePattern != null ? builder.routePattern : "";
+        }
         this.outcome = builder.outcome;
         this.reason = builder.reason;
         this.failure = builder.failure;
@@ -50,9 +71,19 @@ public final class EnforcementCompleted {
     }
 
     /**
+     * Returns what was enforced.
+     *
+     * @return {@link Kind#ROUTE} for a request to a route, {@link Kind#PERMISSION} for a permission check
+     */
+    public Kind getKind() {
+        return kind;
+    }
+
+    /**
      * Returns the HTTP method of the request.
      *
-     * @return the method as the caller sent it
+     * @return the method as the caller sent it; empty for a {@linkplain Kind#PERMISSION permission check}
+     *         unless it was set
      */
     public String getMethod() {
         return method;
@@ -61,7 +92,7 @@ public final class EnforcementCompleted {
     /**
      * Returns the route pattern the framework matched.
      *
-     * @return the route pattern
+     * @return the route pattern; empty for a {@linkplain Kind#PERMISSION permission check} unless it was set
      */
     public String getRoutePattern() {
         return routePattern;
@@ -126,7 +157,11 @@ public final class EnforcementCompleted {
 
     @Override
     public String toString() {
-        return "EnforcementCompleted{" + LogText.of(method) + " " + LogText.of(routePattern) + ", "
+        String what = LogText.of(method) + " " + LogText.of(routePattern);
+        if (kind == Kind.PERMISSION) {
+            what = method.isEmpty() && routePattern.isEmpty() ? "permission" : "permission " + what;
+        }
+        return "EnforcementCompleted{" + what + ", "
                 + (outcome != null ? outcome : "CANCELLED")
                 + (reason != null ? ", " + reason : "")
                 + (failure != null ? ", failure=" + failure.getClass().getName() : "")
@@ -138,6 +173,7 @@ public final class EnforcementCompleted {
      */
     public static final class Builder {
 
+        private Kind kind = Kind.ROUTE;
         private String method;
         private String routePattern;
         private EnforcementResult.Outcome outcome;
@@ -150,7 +186,18 @@ public final class EnforcementCompleted {
         }
 
         /**
-         * Sets the HTTP method of the request.
+         * Sets what was enforced. {@link Kind#ROUTE} by default.
+         *
+         * @param kind the kind
+         * @return this builder
+         */
+        public Builder kind(Kind kind) {
+            this.kind = Objects.requireNonNull(kind, "kind must not be null");
+            return this;
+        }
+
+        /**
+         * Sets the HTTP method of the request. Required for {@link Kind#ROUTE}.
          *
          * @param method the method
          * @return this builder
@@ -161,7 +208,7 @@ public final class EnforcementCompleted {
         }
 
         /**
-         * Sets the route pattern the framework matched.
+         * Sets the route pattern the framework matched. Required for {@link Kind#ROUTE}.
          *
          * @param routePattern the route pattern
          * @return this builder
