@@ -1,6 +1,6 @@
-<img src="docs/assets/authzen-enforcer-logo.svg" alt="" width="112" align="right">
+<p align="center"><img src="docs/assets/authzen-enforcer-logo.svg" alt="" width="128"></p>
 
-# authzen-enforcer
+<h1 align="center">authzen-enforcer</h1>
 
 [![CI](https://github.com/authzenenforcer/authzen-enforcer/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/authzenenforcer/authzen-enforcer/actions/workflows/ci.yml)
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.authzenenforcer/authzen-enforcer-core)](https://central.sonatype.com/artifact/io.github.authzenenforcer/authzen-enforcer-core)
