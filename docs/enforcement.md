@@ -93,6 +93,17 @@ meter.
 a route will be refused. Framework integrations call it for every protected route at startup and
 log what it returns as a warning.
 
+`enforcer.preview(method, routePattern, spec)` tells more: whether the requests are let through
+without asking the PDP (`NOT_ENFORCED`, for a method that the action mapper exempts), refused
+(`REFUSED`, with the reason that `check` returns), or asked about (`EVALUATE`), with the action and
+the resource. Path variables stand in the resource as placeholders: `GET /tenants/{t}/documents/{id}`
+previews as action `read` on `{type: "documents", id: "{id}"}` with the ancestor
+`{type: "tenants", id: "{t}"}`. There is no subject, which depends on the caller. Pass in `spec`
+only the explicit values that do not depend on the request; route overrides apply as for a request.
+A custom `ResourceInferrer` that refuses the placeholders, such as one that only accepts UUIDs,
+leaves the resource of an `EVALUATE` preview empty. Framework integrations use it to report exempt
+routes, and development tools can show it.
+
 ### Events
 
 `Enforcer.Builder.listener(...)` registers a `PepListener` that gets an `EnforcementCompleted`
@@ -219,6 +230,13 @@ but only the exact token is exempt: HTTP method tokens are case-sensitive, and a
 an unknown token such as `options` on to a handler mapped without a method; it is enforced and,
 having no action, refused.
 
+An exemption applies to every protected route whose action is not explicit, not to one endpoint.
+Exempting `HEAD` in particular opens every read handler: Spring MVC and WebFlux serve `HEAD` with
+`GET` mappings, and Jakarta REST with `@GET` resource methods, so the handler runs, side effects
+included, and the status and headers tell whether a resource exists. To leave one endpoint
+unchecked, leave it out of enforcement instead. `preview` reports each exempt route as
+`NOT_ENFORCED`, and the Spring Boot starter logs a warning for each at startup.
+
 ## Resource
 
 The resource is inferred from the route pattern, never from the raw URI, so path normalization
@@ -270,7 +288,7 @@ collection. For other methods it is refused unless the action is set explicitly;
 then the one of the variable, `{type: "documents", id: "42"}` with action `cancel`.
 
 `RequestInferrer.check(method, routePattern, spec)` finds these routes before any request arrives;
-the framework integrations call it at startup and log a warning for each.
+the framework integrations call it, or `preview`, at startup and log a warning for each.
 
 ### Path variables
 

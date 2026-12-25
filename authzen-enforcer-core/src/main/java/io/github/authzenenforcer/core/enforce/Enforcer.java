@@ -546,6 +546,21 @@ public final class Enforcer {
     }
 
     /**
+     * Tells, before any request arrives, what requests to a route will be inferred to; see
+     * {@link RequestInferrer#preview(String, String, PermissionSpec)}. Framework integrations can call
+     * this at startup for every protected route, to report the routes that are let through without
+     * asking the PDP as well as the refused ones, and development tools can show it.
+     *
+     * @param method       the HTTP method
+     * @param routePattern the route pattern
+     * @param spec         the explicit values of the endpoint that do not depend on the request
+     * @return the preview
+     */
+    public RoutePreview preview(String method, String routePattern, PermissionSpec spec) {
+        return inferrer.preview(method, routePattern, spec);
+    }
+
+    /**
      * Returns how many events the listeners of this enforcer did not get because their queues
      * were full.
      *

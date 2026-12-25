@@ -425,4 +425,121 @@ class RequestInferrerTest {
         assertFalse(text.contains("alice-id"), text);
         assertTrue(text.contains("id") && text.contains("sub"), text);
     }
+
+    @Test
+    void previewsTheActionAndTheResourceOfARoute() {
+        RoutePreview preview = RequestInferrer.defaults().preview("GET", "/documents/{id}", PermissionSpec.none());
+
+        assertEquals(RoutePreview.Kind.EVALUATE, preview.getKind());
+        assertEquals(Optional.of("read"), preview.getAction());
+        assertEquals(Optional.of("documents"), preview.getResourceType());
+        assertEquals(Optional.of("{id}"), preview.getResourceId());
+        assertFalse(preview.isCollection());
+        assertEquals(List.of(), preview.getAncestors());
+        assertEquals(Optional.empty(), preview.getReason());
+    }
+
+    @Test
+    void previewsANestedCollectionWithItsAncestors() {
+        RoutePreview preview = RequestInferrer.defaults().preview("GET", "/tenants/{t}/folders/{f}/documents",
+                PermissionSpec.none());
+
+        assertEquals(Optional.of("list"), preview.getAction());
+        assertEquals(Optional.of("collection"), preview.getResourceType());
+        assertEquals(Optional.of("documents"), preview.getResourceId());
+        assertTrue(preview.isCollection());
+        assertEquals(List.of(Resource.of("tenants", "{t}"), Resource.of("folders", "{f}")), preview.getAncestors());
+    }
+
+    @Test
+    void previewsExplicitValuesAndRouteOverrides() {
+        RequestInferrer inferrer = RequestInferrer.builder()
+                .overrides(RouteOverrides.builder()
+                        .route("POST", "/documents/{id}/cancel", PermissionSpec.builder().action("cancel").build())
+                        .build())
+                .build();
+
+        RoutePreview overridden = inferrer.preview("POST", "/documents/{id}/cancel", PermissionSpec.none());
+        RoutePreview explicit = inferrer.preview("GET", "/{tenant}/documents",
+                PermissionSpec.builder().resourceType("document").resourceId("all").build());
+
+        assertEquals(Optional.of("cancel"), overridden.getAction());
+        assertEquals(Optional.of("{id}"), overridden.getResourceId());
+        assertEquals(RoutePreview.Kind.EVALUATE, explicit.getKind());
+        assertEquals(Optional.of("document"), explicit.getResourceType());
+        assertEquals(Optional.of("all"), explicit.getResourceId());
+    }
+
+    @Test
+    void previewsAnExemptMethodAsNotEnforcedUnlessTheActionIsExplicit() {
+        RequestInferrer inferrer = RequestInferrer.builder()
+                .actionMapper(ActionMapper.builder().notEnforced("HEAD").build())
+                .build();
+
+        RoutePreview exempt = inferrer.preview("HEAD", "/documents/{id}", PermissionSpec.none());
+        RoutePreview explicit = inferrer.preview("HEAD", "/documents/{id}", PermissionSpec.builder().action("read").build());
+
+        assertEquals(RoutePreview.Kind.NOT_ENFORCED, exempt.getKind());
+        assertTrue(exempt.getAction().isEmpty() && exempt.getReason().isEmpty());
+        assertEquals(Optional.empty(), inferrer.check("HEAD", "/documents/{id}", PermissionSpec.none()));
+        assertEquals(RoutePreview.Kind.EVALUATE, explicit.getKind());
+    }
+
+    @Test
+    void previewsARefusedRouteWithTheReasonThatTheCheckGives() {
+        RequestInferrer inferrer = RequestInferrer.defaults();
+
+        RoutePreview preview = inferrer.preview("POST", "/documents/{id}/cancel", PermissionSpec.none());
+
+        assertEquals(RoutePreview.Kind.REFUSED, preview.getKind());
+        assertEquals(inferrer.check("POST", "/documents/{id}/cancel", PermissionSpec.none()), preview.getReason());
+        assertTrue(preview.getAction().isEmpty() && preview.getResourceType().isEmpty());
+    }
+
+    @Test
+    void refusesARouteWhoseShapeHasNoAction() {
+        ActionMapper singleOnly = (method, collection) -> collection ? Optional.empty() : Optional.of("read");
+        RequestInferrer inferrer = RequestInferrer.builder().actionMapper(singleOnly).build();
+
+        RoutePreview collection = inferrer.preview("GET", "/documents", PermissionSpec.none());
+
+        assertEquals(RoutePreview.Kind.REFUSED, collection.getKind());
+        assertTrue(collection.getReason().orElseThrow().contains("No action is known for method GET"));
+        assertEquals(RoutePreview.Kind.EVALUATE, inferrer.preview("GET", "/documents/{id}", PermissionSpec.none()).getKind());
+    }
+
+    @Test
+    void previewsTheActionWhenTheResourceInferrerRefusesThePlaceholders() {
+        ResourceInferrer uuidsOnly = (request, actionGiven) -> {
+            throw new InferenceException("Path variable id is not a UUID", false);
+        };
+        RequestInferrer inferrer = RequestInferrer.builder().resourceInferrer(uuidsOnly).build();
+
+        RoutePreview inferred = inferrer.preview("GET", "/documents/{id}", PermissionSpec.none());
+        RoutePreview explicit = inferrer.preview("GET", "/documents/{id}", PermissionSpec.builder().action("read").build());
+
+        assertEquals(RoutePreview.Kind.EVALUATE, inferred.getKind());
+        assertTrue(inferred.getAction().isEmpty() && inferred.getResourceType().isEmpty());
+        assertEquals(Optional.of("read"), explicit.getAction());
+    }
+
+    @Test
+    void previewsAnExplicitResourceOnARouteThatCannotBeParsed() {
+        RoutePreview preview = RequestInferrer.defaults().preview("GET", "/files/**",
+                PermissionSpec.builder().resourceType("file").resourceId("all").build());
+
+        assertEquals(RoutePreview.Kind.EVALUATE, preview.getKind());
+        assertEquals(Optional.of("file"), preview.getResourceType());
+        assertEquals(Optional.of("all"), preview.getResourceId());
+        assertEquals(Optional.of("read"), preview.getAction());
+    }
+
+    @Test
+    void leavesOutAncestorsThatAnExplicitPropertyReplaces() {
+        RoutePreview preview = RequestInferrer.defaults().preview("GET", "/tenants/{t}/documents/{id}",
+                PermissionSpec.builder().resourceProperty("ancestors", List.of("tenant-a")).build());
+
+        assertEquals(Optional.of("{id}"), preview.getResourceId());
+        assertEquals(List.of(), preview.getAncestors());
+    }
 }

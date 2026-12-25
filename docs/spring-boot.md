@@ -329,7 +329,9 @@ enforced like the others, but they are not part of the startup check.
 
 At startup, every enforced route is checked; routes whose requests would always be refused, such
 as `/{tenant}/documents`, are logged as warnings. Give their values explicitly, in the annotation
-or a `RouteOverrides` bean.
+or a `RouteOverrides` bean. Routes and methods that an `ActionMapper` bean exempts, whose requests
+are let through without asking the PDP, are logged as warnings too, including `HEAD` on `GET`
+mappings, which Spring serves with them.
 
 ## Responses
 

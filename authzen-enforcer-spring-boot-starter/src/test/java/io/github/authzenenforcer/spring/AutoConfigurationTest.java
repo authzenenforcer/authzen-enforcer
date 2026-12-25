@@ -15,6 +15,7 @@ import io.github.authzenenforcer.core.model.Subject;
 import io.github.authzenenforcer.spring.internal.HandlerAdapterOrderCheck;
 import io.github.authzenenforcer.spring.internal.ProtectedRoutesCheck;
 import io.github.authzenenforcer.spring.internal.UnenforcedAnnotationsCheck;
+import io.github.authzenenforcer.core.enforce.ActionMapper;
 import io.github.authzenenforcer.spring.reactive.AuthZenWebFluxAutoConfiguration;
 import io.github.authzenenforcer.spring.servlet.AuthZenWebMvcAutoConfiguration;
 
@@ -354,6 +355,27 @@ class AutoConfigurationTest {
         assertTrue(warnings.get(0).contains("describeDocument"), warnings.get(0));
         assertTrue(warnings.get(0).endsWith("will be denied: No action is known for method OPTIONS of route"
                 + " /documents/{id}; set the action explicitly or map the method"), warnings.get(0));
+    }
+
+    @Test
+    void warnsAboutRoutesThatAnExemptMethodLetsThrough() {
+        List<String> servlet = warnings(ProtectedRoutesCheck.class, () -> new WebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(WebMvcAutoConfiguration.class, AuthZenAutoConfiguration.class,
+                        AuthZenWebMvcAutoConfiguration.class))
+                .withUserConfiguration(Controller.class)
+                .withBean(ActionMapper.class, () -> ActionMapper.builder().notEnforced("HEAD").build())
+                .withPropertyValues("authzen.pdp.url=https://pdp.example.com")
+                .run(context -> assertNull(context.getStartupFailure())));
+        List<String> reactive = warnings(ProtectedRoutesCheck.class, () -> reactive()
+                .withUserConfiguration(Controller.class)
+                .withBean(ActionMapper.class, () -> ActionMapper.builder().notEnforced("HEAD").build())
+                .run(context -> assertNull(context.getStartupFailure())));
+
+        String expected = Controller.class.getName() + ".document with method HEAD on /documents/{id} are let through"
+                + " without asking the PDP: the action mapper exempts the method. Set the action of the handler"
+                + " explicitly to enforce them";
+        assertEquals(List.of("Requests to " + expected), servlet);
+        assertEquals(servlet, reactive);
     }
 
     @Test

@@ -4,6 +4,7 @@ import io.github.authzenenforcer.core.enforce.Enforcer;
 import io.github.authzenenforcer.core.enforce.InferenceException;
 import io.github.authzenenforcer.core.enforce.RequestDescription;
 import io.github.authzenenforcer.core.enforce.ResourceInferrer;
+import io.github.authzenenforcer.core.enforce.RoutePreview;
 
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.web.method.HandlerMethod;
@@ -18,7 +19,8 @@ import java.util.function.Supplier;
 
 /**
  * Checks every enforced route once the application context is ready: it fails the startup for
- * invalid annotations, and warns about routes whose requests would be refused.
+ * invalid annotations, and warns about routes whose requests would be refused, or let through
+ * without asking the PDP because the action mapper exempts their method.
  */
 public final class ProtectedRoutesCheck implements SmartInitializingSingleton, EnforcedHandlerTypes {
 
@@ -116,12 +118,27 @@ public final class ProtectedRoutesCheck implements SmartInitializingSingleton, E
             }
             enforced++;
             for (String method : methods) {
-                enforcer.check(method, pattern, permission.staticSpec()).ifPresent(reason -> LOGGER.log(Level.WARNING,
+                RoutePreview preview = enforcer.preview(method, pattern, permission.staticSpec());
+                preview.getReason().ifPresent(reason -> LOGGER.log(Level.WARNING,
                         "Requests to " + permission.getHandler() + " will be denied: " + reason));
+                reportNotEnforced(permission, pattern, method, preview);
+            }
+            // Spring serves HEAD with a GET mapping, so an exempt HEAD reaches the handler as well
+            if (methods.contains("GET") && !methods.contains("HEAD")) {
+                reportNotEnforced(permission, pattern, "HEAD", enforcer.preview("HEAD", pattern, permission.staticSpec()));
             }
             checkCollection(permission, pattern, methods);
         }
         return enforced;
+    }
+
+    private static void reportNotEnforced(HandlerPermission permission, String pattern, String method,
+            RoutePreview preview) {
+        if (preview.getKind() == RoutePreview.Kind.NOT_ENFORCED) {
+            LOGGER.log(Level.WARNING, "Requests to " + permission.getHandler() + " with method " + method + " on "
+                    + pattern + " are let through without asking the PDP: the action mapper exempts the method."
+                    + " Set the action of the handler explicitly to enforce them");
+        }
     }
 
     /**
