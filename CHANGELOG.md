@@ -7,6 +7,8 @@ the API.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-25
+
 ### Added
 
 - `RequestInferrer.preview(method, routePattern, spec)` and `Enforcer.preview(...)` tell, before any
@@ -433,7 +435,8 @@ First release.
   and propagates the W3C trace context to the PDP.
 - `authzen-enforcer-bom` for aligning the versions of the modules.
 
-[Unreleased]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.3...v0.7.0
 [0.6.3]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.1...v0.6.2
