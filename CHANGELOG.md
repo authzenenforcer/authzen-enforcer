@@ -7,6 +7,24 @@ the API.
 
 ## [Unreleased]
 
+### Added
+
+- `RequestInferrer.preview(method, routePattern, spec)` and `Enforcer.preview(...)` tell, before any
+  request arrives, what requests to a route will be inferred to: let through without asking the PDP
+  (`NOT_ENFORCED`), refused with a reason, or the action and the resource that the PDP is asked
+  about, with path variables as placeholders such as `{id}`. `check(...)` returns the reason of the
+  preview ([#203](https://github.com/authzenenforcer/authzen-enforcer/issues/203)).
+
+### Changed
+
+- The Spring Boot starter's startup check warns about each protected route and method that the
+  action mapper exempts, whose requests are let through without asking the PDP. It also checks `HEAD`
+  for a `GET` mapping, which Spring serves with it
+  ([#203](https://github.com/authzenenforcer/authzen-enforcer/issues/203)).
+- The startup check also reports a route whose shape the action mapper has no action for, such as a
+  collection when only the single-resource action is mapped; its requests were already refused
+  ([#203](https://github.com/authzenenforcer/authzen-enforcer/issues/203)).
+
 ## [0.7.0] - 2026-12-24
 
 ### Added

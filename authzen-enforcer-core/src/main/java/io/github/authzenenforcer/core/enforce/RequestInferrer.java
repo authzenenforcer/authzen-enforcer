@@ -1,5 +1,6 @@
 package io.github.authzenenforcer.core.enforce;
 
+import io.github.authzenenforcer.core.internal.enforce.RoutePattern;
 import io.github.authzenenforcer.core.internal.text.LogText;
 import io.github.authzenenforcer.core.model.Action;
 import io.github.authzenenforcer.core.model.Context;
@@ -8,7 +9,9 @@ import io.github.authzenenforcer.core.model.Resource;
 import io.github.authzenenforcer.core.model.Subject;
 
 import java.lang.System.Logger.Level;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -110,9 +113,7 @@ public final class RequestInferrer {
             String action = explicit.getAction()
                     .or(() -> actionMapper.action(method, inferred.isCollection()))
                     // The caller chooses the method, so an unknown one is invalid input
-                    .orElseThrow(() -> new InferenceException("No action is known for method " + LogText.of(method)
-                            + " of route " + LogText.of(request.getRoutePattern())
-                            + "; set the action explicitly or map the method", false));
+                    .orElseThrow(() -> new InferenceException(noAction(method, request.getRoutePattern()), false));
             Subject subject = claims.isPresent() ? subjectResolver.resolve(claims.get()) : anonymousSubject;
             Optional<String> subjectType = explicit.getSubjectType();
             if (subjectType.isPresent()) {
@@ -158,7 +159,9 @@ public final class RequestInferrer {
      * Checks, before any request arrives, whether requests to a route can be inferred. Framework
      * integrations call this at startup for every protected route and log what it returns. It
      * finds problems of the route itself; invalid input of a request, such as an empty path
-     * variable, and claims without a subject id only show at request time.
+     * variable, and claims without a subject id only show at request time. It is the
+     * {@linkplain RoutePreview#getReason() reason} of the {@linkplain #preview(String, String, PermissionSpec)
+     * preview} of the route.
      *
      * @param method       the HTTP method
      * @param routePattern the route pattern
@@ -166,12 +169,34 @@ public final class RequestInferrer {
      * @return why requests to the route will be refused, or empty if they can be inferred
      */
     public Optional<String> check(String method, String routePattern, PermissionSpec spec) {
+        return preview(method, routePattern, spec).getReason();
+    }
+
+    /**
+     * Tells, before any request arrives, what requests to a route will be inferred to: whether
+     * they are {@linkplain RoutePreview.Kind#NOT_ENFORCED let through without asking the PDP},
+     * {@linkplain RoutePreview.Kind#REFUSED denied} and why, or the action and the resource that
+     * the PDP is asked about. Path variables stand in the resource as placeholders, such as
+     * <code>&#123;id&#125;</code>; the subject, which depends on the caller, is not part of it. Framework
+     * integrations can call this at startup for every protected route, as for
+     * {@link #check(String, String, PermissionSpec)}, and development tools can show it.
+     *
+     * <p>Like {@code check}, it finds problems of the route itself, not invalid input of a request.
+     * Explicit values that depend on the request are not known before it: pass only the ones
+     * that do not in {@code spec}; route overrides apply as for a request.
+     *
+     * @param method       the HTTP method
+     * @param routePattern the route pattern
+     * @param spec         the explicit values of the endpoint that do not depend on the request
+     * @return the preview
+     */
+    public RoutePreview preview(String method, String routePattern, PermissionSpec spec) {
         Objects.requireNonNull(method, "method must not be null");
         Objects.requireNonNull(routePattern, "routePattern must not be null");
         Objects.requireNonNull(spec, "spec must not be null");
         PermissionSpec explicit = spec.orElse(overrides.forRoute(method, routePattern));
         if (explicit.getAction().isEmpty() && !actionMapper.enforces(method)) {
-            return Optional.empty();
+            return RoutePreview.notEnforced();
         }
         try {
             if (explicit.getResourceType().isEmpty() || explicit.getResourceId().isEmpty()) {
@@ -179,13 +204,66 @@ public final class RequestInferrer {
             }
             if (explicit.getAction().isEmpty() && actionMapper.action(method, false).isEmpty()
                     && actionMapper.action(method, true).isEmpty()) {
-                return Optional.of("No action is known for method " + LogText.of(method) + " of route "
-                        + LogText.of(routePattern) + "; set the action explicitly or map the method");
+                return RoutePreview.refused(noAction(method, routePattern));
             }
-            return Optional.empty();
         } catch (InferenceException e) {
-            return Optional.of(e.getMessage());
+            return RoutePreview.refused(e.getMessage());
         }
+        return withPlaceholders(method, routePattern, explicit);
+    }
+
+    // The request that the route stands for, with each path variable as its placeholder
+    private RoutePreview withPlaceholders(String method, String routePattern, PermissionSpec explicit) {
+        RequestDescription.Builder request = RequestDescription.builder().method(method).routePattern(routePattern);
+        List<RoutePattern.Segment> segments;
+        try {
+            segments = RoutePattern.parse(routePattern);
+        } catch (InferenceException e) {
+            // Only a route whose resource is explicit gets here; nothing of it is inferred
+            segments = List.of();
+        }
+        for (RoutePattern.Segment segment : segments) {
+            if (segment instanceof RoutePattern.Variable variable) {
+                request.pathVariable(variable.name(), "{" + variable.name() + "}");
+            }
+        }
+        InferredResource inferred;
+        try {
+            inferred = resource(request.build(), explicit);
+        } catch (RuntimeException e) {
+            // The route passed its check, so the resource inferrer refuses the placeholders, as one
+            // that only accepts UUIDs does, or fails on a request without claims; requests with
+            // valid values are asked about
+            return RoutePreview.evaluateUnknownResource(explicit.getAction());
+        }
+        Optional<String> action = explicit.getAction().or(() -> actionMapper.action(method, inferred.isCollection()));
+        if (action.isEmpty()) {
+            // The mapper only has an action for the other shape, so every request is refused
+            return RoutePreview.refused(noAction(method, routePattern));
+        }
+        return RoutePreview.evaluate(action.get(), inferred.getResource(), inferred.isCollection(),
+                ancestors(inferred.getResource()));
+    }
+
+    private static List<Resource> ancestors(Resource resource) {
+        if (!(resource.getProperties().get("ancestors") instanceof List<?> values)) {
+            return List.of();
+        }
+        List<Resource> ancestors = new ArrayList<>();
+        for (Object value : values) {
+            if (!(value instanceof Map<?, ?> ancestor) || !(ancestor.get("type") instanceof String type)
+                    || !(ancestor.get("id") instanceof String id)) {
+                // Not the shape that the inference gives, so an explicit value of the property
+                return List.of();
+            }
+            ancestors.add(Resource.of(type, id));
+        }
+        return ancestors;
+    }
+
+    private static String noAction(String method, String routePattern) {
+        return "No action is known for method " + LogText.of(method) + " of route " + LogText.of(routePattern)
+                + "; set the action explicitly or map the method";
     }
 
     // Each explicit property replaces only the inferred property with the same name

@@ -136,13 +136,18 @@ another team or a vendor. The library has no notion of tenants; one client talks
 - invariants:
   - I12 For a request to a route, resource type and id come from the matched route pattern and its variables,
     never from the raw URI; a route whose resource cannot be inferred safely is denied without asking the PDP.
-    Enforced: `enforce/RequestInferrer` `infer`, `check`; `enforce/ResourceInferrer`.
+    `check` is the reason of `preview`, which runs before any request with placeholder path variables and no
+    claims; neither decides a request. Enforced: `enforce/RequestInferrer` `infer`, `check`, `preview`;
+    `enforce/ResourceInferrer`.
   - I13 A path variable id that is empty, contains a control character or is longer than `maxIdLength` is refused.
     Enforced: `enforce/ResourceInferrer`.
   - I14 Actions are looked up by method case-insensitively. No method is exempt by default; a configured exempt
     method matches only its exact token, so `options` is enforced and, having no action, denied like any unknown
     method. A handler mapped to `OPTIONS` runs only after a permit, or with an explicit action. Enforced:
     `enforce/ActionMapper` `enforces`, `action`.
+  - I30 Every protected route and method that the action mapper exempts is reported at startup: `preview` gives
+    `NOT_ENFORCED` for it, and the Spring Boot starter warns about each, including `HEAD` on a `GET` mapping, which
+    Spring serves with it. Enforced: `enforce/RequestInferrer` `preview`, starter `internal/ProtectedRoutesCheck`.
   - I15 An unauthenticated caller is denied without asking the PDP unless an anonymous subject is configured.
     Enforced: `enforce/RequestInferrer` `infer`, `subject`.
   - I16 Fail-open applies only to `PdpCommunicationException`; a resource property loader failure denies.
