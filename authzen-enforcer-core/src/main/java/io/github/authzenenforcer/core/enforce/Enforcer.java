@@ -361,6 +361,7 @@ public final class Enforcer {
         call.whenComplete((response, error) -> {
             EnforcementResult outcome = decidedAll(evaluations, response, error);
             if (completer.succeed(outcome)) {
+                logPermittedBefore(evaluations, outcome);
                 publish(PERMISSION, start, outcome);
             } else {
                 publishCancelled(PERMISSION, start);
@@ -677,6 +678,9 @@ public final class Enforcer {
         if (result.getOutcome() == EnforcementResult.Outcome.FAILED && result.getRequest().isPresent()) {
             warnFailed(result.getFailure().orElseThrow());
         }
+        if (isDecision(result)) {
+            logDecision(result.getOutcome(), result.getRequest().orElseThrow());
+        }
         if (events.isActive()) {
             events.publish(event(origin, start)
                     .outcome(result.getOutcome())
@@ -685,6 +689,40 @@ public final class Enforcer {
                     .build());
         }
         return result;
+    }
+
+    private static boolean isDecision(EnforcementResult result) {
+        return result.getOutcome() == EnforcementResult.Outcome.PERMITTED
+                || result.getOutcome() == EnforcementResult.Outcome.DENIED;
+    }
+
+    // The result of a check of several actions names only the evaluation that decided it; the PDP
+    // permitted the ones before
+    private static void logPermittedBefore(List<EvaluationRequest> evaluations, EnforcementResult result) {
+        if (!isDecision(result)) {
+            return;
+        }
+        EvaluationRequest last = result.getRequest().orElseThrow();
+        for (EvaluationRequest evaluation : evaluations) {
+            if (evaluation == last) {
+                return;
+            }
+            logDecision(EnforcementResult.Outcome.PERMITTED, evaluation);
+        }
+    }
+
+    // The subject, the resource id, properties and the context of the response may hold personal data.
+    // A failing logger must cost neither the caller the decision nor the listeners the event
+    private static void logDecision(EnforcementResult.Outcome outcome, EvaluationRequest evaluation) {
+        try {
+            if (LOGGER.isLoggable(Level.DEBUG)) {
+                LOGGER.log(Level.DEBUG, "The PDP decided " + outcome + " for action "
+                        + LogText.of(evaluation.getAction().getName()) + " on a "
+                        + LogText.of(evaluation.getResource().getType()));
+            }
+        } catch (RuntimeException | Error e) {
+            // The decision stands without its log line
+        }
     }
 
     // Without it, a PEP that cannot reach or authenticate to the PDP denies every request silently.

@@ -29,6 +29,7 @@ import io.github.authzenenforcer.core.spi.PepListener;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CancellationException;
@@ -271,6 +272,59 @@ class PermissionEnforcementTest {
 
         assertEquals(Outcome.FAILED, result.getOutcome());
         assertEquals(OptionalInt.of(503), result.getStatus());
+    }
+
+    @Test
+    void logsEachDecisionUpToTheFirstDeny() {
+        TestLoggerFinder.clearRecords();
+
+        Enforcer.builder(new StubClient().answerAll(3, true, false).client()).build().enforce(READ_UPDATE_DELETE);
+
+        assertEquals(List.of("The PDP decided PERMITTED for action read on a document",
+                "The PDP decided DENIED for action update on a document"), decisions());
+    }
+
+    @Test
+    void logsEveryDecisionOfAPermittedCheck() {
+        TestLoggerFinder.clearRecords();
+
+        Enforcer.builder(new StubClient().answerAll(3, true, true, true).client()).build().enforce(READ_UPDATE_DELETE);
+
+        assertEquals(List.of("The PDP decided PERMITTED for action read on a document",
+                "The PDP decided PERMITTED for action update on a document",
+                "The PDP decided PERMITTED for action delete on a document"), decisions());
+    }
+
+    @Test
+    void aFailingLoggerCostsNeitherTheDecisionNorTheEvent() throws InterruptedException {
+        Events events = new Events();
+        TestLoggerFinder.fail(Enforcer.class);
+        try {
+            EnforcementResult result = Enforcer.builder(new StubClient().answerAll(3, true, false).client())
+                    .listener(events).build().enforce(READ_UPDATE_DELETE);
+
+            assertEquals(Outcome.DENIED, result.getOutcome());
+            assertEquals(Optional.of(Outcome.DENIED), events.next().getOutcome());
+        } finally {
+            TestLoggerFinder.reset();
+        }
+    }
+
+    @Test
+    void logsNoDecisionForABatchThatStoppedWithoutADeny() {
+        TestLoggerFinder.clearRecords();
+
+        Enforcer.builder(new StubClient().answerAll(3, true).client()).build().enforce(READ_UPDATE_DELETE);
+
+        assertEquals(List.of(), decisions());
+    }
+
+    private static List<String> decisions() {
+        String prefix = "DEBUG " + Enforcer.class.getName() + ": ";
+        return TestLoggerFinder.records().stream()
+                .filter(record -> record.startsWith(prefix + "The PDP decided"))
+                .map(record -> record.substring(prefix.length()))
+                .toList();
     }
 
     @Test

@@ -402,6 +402,68 @@ class EnforcerTest {
     }
 
     @Test
+    void logsEachDecisionOfThePdpAtDebugLevel() {
+        TestLoggerFinder.clearRecords();
+        EvaluationResponse deny = EvaluationResponse.of(false, Context.of(Map.of("reason", "not the owner")));
+        StubClient pdp = new StubClient();
+        pdp.call().complete(deny);
+
+        Enforcer.builder(new StubClient().answer(true).client()).build().enforce(READ, PermissionSpec.none());
+        Enforcer.builder(pdp.client()).build().enforceAsync(READ, PermissionSpec.none()).toCompletableFuture().join();
+
+        String action = READ_EVALUATION.getAction().getName();
+        String type = READ_EVALUATION.getResource().getType();
+        assertEquals(List.of("The PDP decided PERMITTED for action " + action + " on a " + type,
+                "The PDP decided DENIED for action " + action + " on a " + type), decisions());
+    }
+
+    @Test
+    void aFailingLoggerDoesNotCostTheDecision() {
+        TestLoggerFinder.fail(Enforcer.class);
+        try {
+            EnforcementResult result = Enforcer.builder(new StubClient().answer(true).client()).build()
+                    .enforce(READ, PermissionSpec.none());
+
+            assertEquals(Outcome.PERMITTED, result.getOutcome());
+        } finally {
+            TestLoggerFinder.reset();
+        }
+    }
+
+    @Test
+    void escapesTheDecisionThatItLogs() {
+        TestLoggerFinder.clearRecords();
+        PermissionSpec forged = PermissionSpec.builder().action("read\nforged").build();
+
+        Enforcer.builder(new StubClient().answer(false).client()).build().enforce(READ, forged);
+
+        assertEquals(1, decisions().size());
+        assertTrue(decisions().get(0).contains("read\\u000aforged"), decisions()::toString);
+    }
+
+    @Test
+    void logsNoDecisionForARequestThatThePdpDidNotDecide() {
+        TestLoggerFinder.clearRecords();
+        RequestDescription anonymous = RequestDescription.builder().method("GET").routePattern("/documents/{id}")
+                .pathVariable("id", "42").build();
+
+        Enforcer.builder(new StubClient().answer(true).client()).build().enforce(anonymous, PermissionSpec.none());
+        Enforcer.builder(new StubClient().fail(new PdpCommunicationException("PDP unreachable")).client())
+                .policy(EnforcementPolicy.builder().failOpen(true).build()).build()
+                .enforce(READ, PermissionSpec.none());
+
+        assertEquals(List.of(), decisions());
+    }
+
+    private static List<String> decisions() {
+        String prefix = "DEBUG " + Enforcer.class.getName() + ": ";
+        return TestLoggerFinder.records().stream()
+                .filter(record -> record.startsWith(prefix + "The PDP decided"))
+                .map(record -> record.substring(prefix.length()))
+                .toList();
+    }
+
+    @Test
     void doesNotWarnAboutADenyOfThePdp() {
         TestLoggerFinder.clearRecords();
 

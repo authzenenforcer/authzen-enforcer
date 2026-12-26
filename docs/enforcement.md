@@ -36,6 +36,13 @@ if (!result.isAllowed()) {
 | `FAILED` | no | 403 or 503 | no decision: the PDP failed, its circuit breaker is open, an inference component threw, or the resource property loader failed or did not answer in time |
 | `FAILED_OPEN` | yes | | the PDP is unavailable, and the policy fails open |
 
+Each evaluation that the PDP decided is logged at debug level with the outcome, the action name and
+the resource type, such as `The PDP decided DENIED for action can_read on a document`. A 403 without
+a `DENIED` line has another cause. A permission check of several actions logs one line for each
+action up to the first one denied, and none if the check as a whole got no decision. The line never
+names the subject, the resource id, properties or the context of the response, since they may hold
+personal data.
+
 The enforcer never throws for a request it cannot decide; every failure is a result. A `FAILED`
 request is also logged as a warning, at most once a minute, with the type and message of the failure,
 such as `Credential provider failed to supply a credential` or `PDP did not respond in time`, and the
