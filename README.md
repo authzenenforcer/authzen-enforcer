@@ -37,9 +37,9 @@ which are tested against a fake PDP.
 - **Bearer and DPoP (RFC 9449)** authentication towards the PDP. The SDK never contacts an
   authorization server. You supply the token, plus the signing key for DPoP.
 - **Fail-closed by default.** Any error results in a deny.
-- **Framework integrations:** a Spring Boot starter (a preview for Spring MVC and WebFlux) and a Quarkus
-  extension (planned), both with a `@CheckPermission` annotation that can infer the action and
-  resource from the HTTP method and the route. Without them, the client is used directly from
+- **Framework integrations:** a Spring Boot starter (a preview for Spring MVC and WebFlux) and a
+  [Quarkus extension](#quarkus) (experimental, in the Quarkiverse). Both can infer the action and
+  the resource from the HTTP method and the route. Without them, the client is used directly from
   application code.
 
 ## Quick start
@@ -87,6 +87,7 @@ Treat it as a deny.
 - [Security model](docs/security-model.md)
 - [Enforcement](docs/enforcement.md): from an HTTP request to a decision
 - [Spring Boot](docs/spring-boot.md): the starter and `@CheckPermission` in Spring MVC and WebFlux
+- [Quarkus](https://docs.quarkiverse.io/quarkus-authzen-enforcer/dev/): the extension's documentation, in the Quarkiverse
 - PDP notes: [Keycloak](docs/pdps/keycloak.md), [Cerbos](docs/pdps/cerbos.md), [Janssen](docs/pdps/janssen.md)
 - [Examples](https://github.com/authzenenforcer/authzen-enforcer-examples): plain Java, Spring MVC and Spring WebFlux against Keycloak
 
@@ -120,18 +121,38 @@ supports Spring MVC and Spring WebFlux on Spring Boot 4, obtains the PEP's token
 Security's OAuth 2.0 client, and configures metrics, traces and an opt-in health indicator. See
 [Spring Boot](docs/spring-boot.md).
 
+## Quarkus
+
+The Quarkus extension is developed in the Quarkiverse, in
+[quarkus-authzen-enforcer](https://github.com/quarkiverse/quarkus-authzen-enforcer), and builds on the
+core module. It needs Java 21 and Quarkus 4:
+
+```xml
+<dependency>
+    <groupId>io.quarkiverse.authzenenforcer</groupId>
+    <artifactId>quarkus-authzen-enforcer</artifactId>
+    <version>0.1.0</version>
+</dependency>
+```
+
+It connects the PDP to Quarkus Security: `@AuthorizationPolicy(name = "authzen")` asks the PDP before
+a Jakarta REST resource method, and the PDP can also answer the checks of `@PermissionsAllowed`. The
+extension is experimental; see its [documentation](https://docs.quarkiverse.io/quarkus-authzen-enforcer/dev/).
+
 ## Modules
 
 | Artifact | Java | Status | Description | Examples |
 |---|---|---|---|---|
 | `authzen-enforcer-core` | 17+ | Available | PDP client, model, Bearer and DPoP, enforcement of HTTP requests. No dependencies. | [plain-java](https://github.com/authzenenforcer/authzen-enforcer-examples/tree/main/plain-java) |
 | `authzen-enforcer-spring-boot-starter` | 17+ | Preview | Spring Boot 4 auto-configuration and `@CheckPermission` for Spring MVC and Spring WebFlux | [spring-boot-mvc](https://github.com/authzenenforcer/authzen-enforcer-examples/tree/main/spring-boot-mvc), [spring-boot-webflux](https://github.com/authzenenforcer/authzen-enforcer-examples/tree/main/spring-boot-webflux) |
-| `authzen-enforcer-quarkus` | 17+ | Planned | Quarkus 3 extension | – |
 | `authzen-enforcer-micrometer` | 17+ | Available | Micrometer metrics for the client | [plain-java](https://github.com/authzenenforcer/authzen-enforcer-examples/blob/main/plain-java/README.md#metrics), [spring-boot-mvc](https://github.com/authzenenforcer/authzen-enforcer-examples/blob/main/spring-boot-mvc/README.md#metrics-and-health), [spring-boot-webflux](https://github.com/authzenenforcer/authzen-enforcer-examples/blob/main/spring-boot-webflux/README.md#metrics-and-health) |
 | `authzen-enforcer-opentelemetry` | 17+ | Available | OpenTelemetry tracing for the client | [plain-java](https://github.com/authzenenforcer/authzen-enforcer-examples/blob/main/plain-java/README.md#tracing), [spring-boot-mvc](https://github.com/authzenenforcer/authzen-enforcer-examples/blob/main/spring-boot-mvc/README.md#tracing), [spring-boot-webflux](https://github.com/authzenenforcer/authzen-enforcer-examples/blob/main/spring-boot-webflux/README.md#tracing) |
 | `authzen-enforcer-bom` | – | Available | Version alignment | – |
 
 Group ID: `io.github.authzenenforcer`
+
+The [Quarkus extension](#quarkus) is a separate project with its own group ID and releases; the BOM
+does not include it.
 
 The examples in [authzen-enforcer-examples](https://github.com/authzenenforcer/authzen-enforcer-examples) run against Keycloak as the PDP, in a container
 that their scripts start along with the application, and move to every release of
