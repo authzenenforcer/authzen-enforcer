@@ -704,6 +704,8 @@ public final class Enforcer {
         }
         EvaluationRequest last = result.getRequest().orElseThrow();
         for (EvaluationRequest evaluation : evaluations) {
+            // The result holds one of the objects in this list, so this is the same object, not just an
+            // equal one
             if (evaluation == last) {
                 return;
             }
