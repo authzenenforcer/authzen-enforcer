@@ -11,3 +11,4 @@
 - [ ] Docs in `docs/` updated where behavior changes
 - [ ] A line under `Unreleased` in `CHANGELOG.md` if users notice the change
 - [ ] No secrets, tokens or personal data in code, tests, logs or examples
+- [ ] If an AI tool was used: it is named above, and I understand and can explain the change

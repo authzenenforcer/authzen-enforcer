@@ -103,3 +103,19 @@ Access tokens, DPoP proofs and private keys must never be logged or included in 
 - Update the pages in `docs/` when a change affects behavior they describe. They are written in
   English.
 - Add a line under `Unreleased` in `CHANGELOG.md` for every change users notice.
+
+## AI-assisted contributions
+
+You may use AI tools, such as coding assistants and agents. The same rules and the same review apply
+to every contribution, and you are responsible for what you submit. The maintainer uses AI tools
+(Claude Code) on this project too, and reviews every change before it is merged.
+
+- Say in the pull request that you used an AI tool, and which one. You do not need to mention
+  spelling corrections, translation or simple code completion.
+- Submit only what you understand. You should be able to explain why each change is there and what
+  you checked.
+- Answer review questions yourself. A tool may help with the wording, but the answer should reflect
+  your own understanding.
+- Before you report a bug or a vulnerability that a tool found, reproduce it and include the steps.
+
+Pull requests and issues that show no sign of this may be closed without a detailed review.
