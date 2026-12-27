@@ -7,6 +7,12 @@ the API.
 
 ## [Unreleased]
 
+### Added
+
+- `Enforcer` logs each evaluation that the PDP decided at debug level, with the outcome, the action
+  name and the resource type, so that a deny of the PDP can be told from a refusal elsewhere in the
+  application ([#211](https://github.com/authzenenforcer/authzen-enforcer/issues/211)).
+
 ## [0.8.0] - 2026-12-25
 
 ### Added
