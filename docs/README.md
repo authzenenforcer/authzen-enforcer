@@ -23,6 +23,7 @@ and method.
   and Spring WebFlux.
 - [Quarkus](https://docs.quarkiverse.io/quarkus-authzen-enforcer/dev/): the documentation of the
   Quarkus extension, which is a separate project in the Quarkiverse.
-- PDPs: [Keycloak](pdps/keycloak.md), [Cerbos](pdps/cerbos.md), [Janssen](pdps/janssen.md).
+- PDPs: [Keycloak](pdps/keycloak.md), [Cerbos](pdps/cerbos.md), [Janssen](pdps/janssen.md),
+  [OPA](pdps/opa.md).
 - [Examples](https://github.com/authzenenforcer/authzen-enforcer-examples): runnable applications in plain Java, Spring MVC, Spring WebFlux
   and Quarkus, with Keycloak or Cerbos as the PDP, metrics and traces.
