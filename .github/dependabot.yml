@@ -24,8 +24,8 @@ updates:
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "tools.jackson.core:*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
-  # The Keycloak and Cerbos images of the interop tests; KeycloakPdp and CerbosPdp read them from
-  # compose.yaml
+  # The Keycloak, Cerbos and OPA images of the interop tests; KeycloakPdp, CerbosPdp and OpaPdp read
+  # them from compose.yaml
   - package-ecosystem: docker-compose
     directory: /authzen-enforcer-interop-tests
     schedule:

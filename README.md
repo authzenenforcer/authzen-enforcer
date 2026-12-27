@@ -18,9 +18,10 @@ It implements the
 [Authorization API 1.0](https://openid.net/specs/authorization-api-1_0-final.html) Final
 Specification (January 2026): Access Evaluation, Access Evaluations, the Subject, Resource and
 Action Search APIs, and PDP metadata discovery. Every change is tested in CI against real PDPs,
-Keycloak and Cerbos, in [`authzen-enforcer-interop-tests`](authzen-enforcer-interop-tests): the
-Access Evaluation and Access Evaluations APIs and discovery. Neither PDP offers the Search APIs,
-which are tested against a fake PDP.
+Keycloak, Cerbos and Open Policy Agent (OPA) with the community plugin
+[opa-authzen-plugin](https://github.com/dyokto/opa-authzen-plugin), in
+[`authzen-enforcer-interop-tests`](authzen-enforcer-interop-tests): the Access Evaluation and Access
+Evaluations APIs and discovery, and with OPA also the Search APIs, which the other two do not offer.
 
 > **Status:** early development. Releases before 1.0 may change the API; see the
 > [changelog](CHANGELOG.md).

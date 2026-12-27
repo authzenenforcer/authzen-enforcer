@@ -8,9 +8,14 @@
 #
 #   AUTHZEN_PEP_CLIENT_SECRET=unused docker compose -f authzen-enforcer-interop-tests/compose.yaml up cerbos
 #
+# OPA with the policy of the tests, the same way:
+#
+#   AUTHZEN_PEP_CLIENT_SECRET=unused docker compose -f authzen-enforcer-interop-tests/compose.yaml up opa
+#
 # Then run the interop tests against them:
 #
 #   AUTHZEN_KEYCLOAK_URL=http://127.0.0.1:8080 AUTHZEN_CERBOS_URL=http://127.0.0.1:3592 \
+#   AUTHZEN_OPA_URL=http://127.0.0.1:8181 \
 #     mvn -pl authzen-enforcer-interop-tests -am verify -Dinterop.skip=false
 #
 # The realm file contains no secrets; Keycloak reads the PEP client secret from the environment
@@ -34,3 +39,13 @@ services:
       - "127.0.0.1:3592:3592"
     volumes:
       - ./src/test/resources/cerbos:/policies:ro
+  opa:
+    # The interop tests (OpaPdp) start this image too; Dependabot keeps it current. OPA itself has no
+    # AuthZEN API: this is the community build that adds it
+    image: ghcr.io/dyokto/opa-authzen-plugin:0.14.0
+    # OPA listens on localhost only by default, which the published port does not reach
+    command: ["run", "--server", "--addr", "0.0.0.0:8181", "--config-file", "/opa/config.yaml", "/opa/policy.rego"]
+    ports:
+      - "127.0.0.1:8181:8181"
+    volumes:
+      - ./src/test/resources/opa:/opa:ro

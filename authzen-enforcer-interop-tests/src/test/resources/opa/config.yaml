@@ -1,0 +1,9 @@
+# The rules of policy.rego that answer the AuthZEN requests. A search without a rule here is not offered
+plugins:
+  authzen:
+    path: authzen
+    decision: allow
+    search:
+      subject: subject_search
+      resource: resource_search
+      action: action_search

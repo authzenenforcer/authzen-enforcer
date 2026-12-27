@@ -38,7 +38,8 @@ installed.
 ### Interop tests
 
 `authzen-enforcer-interop-tests` runs the SDK against real PDPs: Keycloak with its AuthZEN
-feature, and Cerbos. The tests need Docker and are skipped by default:
+feature, Cerbos, and OPA with a community plugin that adds AuthZEN. The tests need Docker and are
+skipped by default:
 
 ```bash
 mvn -pl authzen-enforcer-interop-tests -am verify -Dinterop.skip=false
@@ -46,9 +47,10 @@ mvn -pl authzen-enforcer-interop-tests -am verify -Dinterop.skip=false
 mvn -pl authzen-enforcer-interop-tests -am verify -Dinterop.skip=false -Dtest='Cerbos*' -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
-Testcontainers starts Keycloak with the realm from `src/test/resources/keycloak` and Cerbos with the
-policies from `src/test/resources/cerbos`, in the versions that `compose.yaml` names. To use PDPs
-that are already running instead, see `authzen-enforcer-interop-tests/compose.yaml`.
+Testcontainers starts Keycloak with the realm from `src/test/resources/keycloak`, and Cerbos and OPA
+with the policies from `src/test/resources/cerbos` and `src/test/resources/opa`, in the versions that
+`compose.yaml` names. To use PDPs that are already running instead, see
+`authzen-enforcer-interop-tests/compose.yaml`.
 
 Never commit secrets, such as client secrets or passwords. Read them from environment variables;
 realm files use `${ENV_VAR}` placeholders that Keycloak resolves at import time.

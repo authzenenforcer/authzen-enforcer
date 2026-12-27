@@ -143,6 +143,22 @@ jobs:
           .github/scripts/mvn-retry.sh -B -ntp -pl authzen-enforcer-interop-tests -am verify -Dinterop.skip=false
           -Dtest='Cerbos*' -Dsurefire.failIfNoSpecifiedTests=false
 
+  interop-opa:
+    name: Interop (OPA)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+      - name: Run interop tests
+        run: >
+          .github/scripts/mvn-retry.sh -B -ntp -pl authzen-enforcer-interop-tests -am verify -Dinterop.skip=false
+          -Dtest='Opa*' -Dsurefire.failIfNoSpecifiedTests=false
+
   analysis:
     name: Analysis (SonarQube Cloud)
     runs-on: ubuntu-latest
