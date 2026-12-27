@@ -89,7 +89,7 @@ Treat it as a deny.
 - [Enforcement](docs/enforcement.md): from an HTTP request to a decision
 - [Spring Boot](docs/spring-boot.md): the starter and `@CheckPermission` in Spring MVC and WebFlux
 - [Quarkus](https://docs.quarkiverse.io/quarkus-authzen-enforcer/dev/): the extension's documentation, in the Quarkiverse
-- PDP notes: [Keycloak](docs/pdps/keycloak.md), [Cerbos](docs/pdps/cerbos.md), [Janssen](docs/pdps/janssen.md)
+- PDP notes: [Keycloak](docs/pdps/keycloak.md), [Cerbos](docs/pdps/cerbos.md), [Janssen](docs/pdps/janssen.md), [OPA](docs/pdps/opa.md)
 - [Examples](https://github.com/authzenenforcer/authzen-enforcer-examples): plain Java, Spring MVC, Spring WebFlux and Quarkus, with Keycloak or Cerbos as the PDP
 
 ## Spring Boot

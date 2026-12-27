@@ -110,7 +110,8 @@ Access tokens, DPoP proofs and private keys must never be logged or included in 
 
 You may use AI tools, such as coding assistants and agents. The same rules and the same review apply
 to every contribution, and you are responsible for what you submit. The maintainer uses AI tools
-(Claude Code) on this project too, and reviews every change before it is merged.
+(Claude Code) on this project too, without naming them in each pull request, and reviews every change
+before it is merged.
 
 - Say in the pull request that you used an AI tool, and which one. You do not need to mention
   spelling corrections, translation or simple code completion.
