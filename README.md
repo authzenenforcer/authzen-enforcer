@@ -89,7 +89,7 @@ Treat it as a deny.
 - [Spring Boot](docs/spring-boot.md): the starter and `@CheckPermission` in Spring MVC and WebFlux
 - [Quarkus](https://docs.quarkiverse.io/quarkus-authzen-enforcer/dev/): the extension's documentation, in the Quarkiverse
 - PDP notes: [Keycloak](docs/pdps/keycloak.md), [Cerbos](docs/pdps/cerbos.md), [Janssen](docs/pdps/janssen.md)
-- [Examples](https://github.com/authzenenforcer/authzen-enforcer-examples): plain Java, Spring MVC and Spring WebFlux against Keycloak
+- [Examples](https://github.com/authzenenforcer/authzen-enforcer-examples): plain Java, Spring MVC, Spring WebFlux and Quarkus, with Keycloak or Cerbos as the PDP
 
 ## Spring Boot
 
@@ -137,14 +137,15 @@ core module. It needs Java 21 and Quarkus 4:
 
 It connects the PDP to Quarkus Security: `@AuthorizationPolicy(name = "authzen")` asks the PDP before
 a Jakarta REST resource method, and the PDP can also answer the checks of `@PermissionsAllowed`. The
-extension is experimental; see its [documentation](https://docs.quarkiverse.io/quarkus-authzen-enforcer/dev/).
+extension is experimental; see its [documentation](https://docs.quarkiverse.io/quarkus-authzen-enforcer/dev/)
+and the example application [quarkus-rest](https://github.com/authzenenforcer/authzen-enforcer-examples/tree/main/quarkus-rest).
 
 ## Modules
 
 | Artifact | Java | Status | Description | Examples |
 |---|---|---|---|---|
 | `authzen-enforcer-core` | 17+ | Available | PDP client, model, Bearer and DPoP, enforcement of HTTP requests. No dependencies. | [plain-java](https://github.com/authzenenforcer/authzen-enforcer-examples/tree/main/plain-java) |
-| `authzen-enforcer-spring-boot-starter` | 17+ | Preview | Spring Boot 4 auto-configuration and `@CheckPermission` for Spring MVC and Spring WebFlux | [spring-boot-mvc](https://github.com/authzenenforcer/authzen-enforcer-examples/tree/main/spring-boot-mvc), [spring-boot-webflux](https://github.com/authzenenforcer/authzen-enforcer-examples/tree/main/spring-boot-webflux) |
+| `authzen-enforcer-spring-boot-starter` | 17+ | Preview | Spring Boot 4 auto-configuration and `@CheckPermission` for Spring MVC and Spring WebFlux | [spring-boot-mvc](https://github.com/authzenenforcer/authzen-enforcer-examples/tree/main/spring-boot-mvc), [spring-boot-webflux](https://github.com/authzenenforcer/authzen-enforcer-examples/tree/main/spring-boot-webflux), [spring-boot-cerbos](https://github.com/authzenenforcer/authzen-enforcer-examples/tree/main/spring-boot-cerbos) |
 | `authzen-enforcer-micrometer` | 17+ | Available | Micrometer metrics for the client | [plain-java](https://github.com/authzenenforcer/authzen-enforcer-examples/blob/main/plain-java/README.md#metrics), [spring-boot-mvc](https://github.com/authzenenforcer/authzen-enforcer-examples/blob/main/spring-boot-mvc/README.md#metrics-and-health), [spring-boot-webflux](https://github.com/authzenenforcer/authzen-enforcer-examples/blob/main/spring-boot-webflux/README.md#metrics-and-health) |
 | `authzen-enforcer-opentelemetry` | 17+ | Available | OpenTelemetry tracing for the client | [plain-java](https://github.com/authzenenforcer/authzen-enforcer-examples/blob/main/plain-java/README.md#tracing), [spring-boot-mvc](https://github.com/authzenenforcer/authzen-enforcer-examples/blob/main/spring-boot-mvc/README.md#tracing), [spring-boot-webflux](https://github.com/authzenenforcer/authzen-enforcer-examples/blob/main/spring-boot-webflux/README.md#tracing) |
 | `authzen-enforcer-bom` | – | Available | Version alignment | – |
@@ -154,9 +155,9 @@ Group ID: `io.github.authzenenforcer`
 The [Quarkus extension](#quarkus) is a separate project with its own group ID and releases; the BOM
 does not include it.
 
-The examples in [authzen-enforcer-examples](https://github.com/authzenenforcer/authzen-enforcer-examples) run against Keycloak as the PDP, in a container
-that their scripts start along with the application, and move to every release of
-authzen-enforcer.
+The examples in [authzen-enforcer-examples](https://github.com/authzenenforcer/authzen-enforcer-examples) run against Keycloak or Cerbos in a
+container; plain-java uses Keycloak only. They move to every release of authzen-enforcer, except for
+quarkus-rest, which follows the releases of the Quarkus extension.
 
 Each module is published with a CycloneDX SBOM beside its jar on Maven Central, from 0.3.0 on, as
 `<artifact>-<version>-cyclonedx.json` and `.xml`, signed like the other files. The SBOM of
