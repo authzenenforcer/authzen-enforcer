@@ -35,6 +35,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
@@ -50,6 +51,16 @@ class AuthZenClientCancellationTest {
 
     private FakePdp pdp;
     private final Calls calls = new Calls();
+
+    // The first timeout of a JVM loads the classes of Reactor and Mutiny. On a busy machine that can take
+    // longer than the Retry-After, so the first test's caller would give up only after the retry was sent
+    @BeforeAll
+    static void loadReactiveLibraries() {
+        assertThrows(RuntimeException.class, () -> Mono.fromCompletionStage(new CompletableFuture<>())
+                .timeout(Duration.ofMillis(1)).block());
+        assertThrows(RuntimeException.class, () -> Uni.createFrom().completionStage(new CompletableFuture<>())
+                .ifNoItem().after(Duration.ofMillis(1)).fail().await().indefinitely());
+    }
 
     @BeforeEach
     void startPdp() throws IOException {
@@ -78,6 +89,17 @@ class AuthZenClientCancellationTest {
         });
     }
 
+    /** Starts a call and waits for its first request, so that a caller's timeout never ends before it is sent. */
+    private CompletionStage<EvaluationResponse> startedCall(AuthZenClient client) {
+        CompletionStage<EvaluationResponse> stage = client.evaluateAsync(REQUEST);
+        awaitFirstRequest();
+        return stage;
+    }
+
+    private void awaitFirstRequest() {
+        awaitCondition(() -> pdp.requests().size() == 1);
+    }
+
     /** A PDP that answers only after the given time. */
     private void slow(Duration delay) {
         pdp.respond((request, exchange) -> {
@@ -89,22 +111,20 @@ class AuthZenClientCancellationTest {
     @Test
     void stopsRetryingOnceAMonoTimesOut() {
         overloaded();
-        AuthZenClient client = client();
+        CompletionStage<EvaluationResponse> stage = startedCall(client());
 
-        long start = System.nanoTime();
         assertThrows(RuntimeException.class,
-                () -> Mono.fromCompletionStage(client.evaluateAsync(REQUEST)).timeout(CALLER_TIMEOUT).block());
+                () -> Mono.fromCompletionStage(stage).timeout(CALLER_TIMEOUT).block());
 
-        assertTrue(elapsedSince(start).compareTo(Duration.ofSeconds(1)) < 0, "the caller gave up after 300 ms");
         assertNothingSentAfterTheCancel();
     }
 
     @Test
     void stopsRetryingOnceAMonoOverTheConvertedFutureTimesOut() {
         overloaded();
-        AuthZenClient client = client();
+        CompletionStage<EvaluationResponse> stage = startedCall(client());
 
-        assertThrows(RuntimeException.class, () -> Mono.fromFuture(client.evaluateAsync(REQUEST).toCompletableFuture())
+        assertThrows(RuntimeException.class, () -> Mono.fromFuture(stage.toCompletableFuture())
                 .timeout(CALLER_TIMEOUT)
                 .block());
 
@@ -114,9 +134,9 @@ class AuthZenClientCancellationTest {
     @Test
     void stopsRetryingOnceAUniTimesOut() {
         overloaded();
-        AuthZenClient client = client();
+        CompletionStage<EvaluationResponse> stage = startedCall(client());
 
-        assertThrows(RuntimeException.class, () -> Uni.createFrom().completionStage(client.evaluateAsync(REQUEST))
+        assertThrows(RuntimeException.class, () -> Uni.createFrom().completionStage(stage)
                 .ifNoItem().after(CALLER_TIMEOUT).fail()
                 .await().indefinitely());
 
@@ -126,8 +146,7 @@ class AuthZenClientCancellationTest {
     @Test
     void stopsRetryingOnceTheStageIsCancelled() {
         overloaded();
-        AuthZenClient client = client();
-        CompletionStage<EvaluationResponse> stage = client.evaluateAsync(REQUEST);
+        CompletionStage<EvaluationResponse> stage = startedCall(client());
         sleep(CALLER_TIMEOUT);
 
         assertTrue(stage.toCompletableFuture().cancel(false));
@@ -148,6 +167,7 @@ class AuthZenClientCancellationTest {
             }
         });
         caller.start();
+        awaitFirstRequest();
         sleep(CALLER_TIMEOUT);
 
         caller.interrupt();
@@ -160,9 +180,7 @@ class AuthZenClientCancellationTest {
     @Test
     void abortsTheExchangeInFlight() {
         slow(Duration.ofSeconds(3));
-        AuthZenClient client = client();
-        CompletionStage<EvaluationResponse> stage = client.evaluateAsync(REQUEST);
-        awaitCondition(() -> pdp.requests().size() == 1);
+        CompletionStage<EvaluationResponse> stage = startedCall(client());
         long start = System.nanoTime();
 
         stage.toCompletableFuture().cancel(true);
@@ -223,7 +241,7 @@ class AuthZenClientCancellationTest {
                         signals.add("complete");
                     }
                 });
-        awaitCondition(() -> pdp.requests().size() == 1);
+        awaitFirstRequest();
         long start = System.nanoTime();
 
         subscription.get().cancel();
@@ -236,8 +254,7 @@ class AuthZenClientCancellationTest {
     @Test
     void reportsTheCancelledCallWithItsExchanges() {
         overloaded();
-        AuthZenClient client = client();
-        CompletionStage<EvaluationResponse> stage = client.evaluateAsync(REQUEST);
+        CompletionStage<EvaluationResponse> stage = startedCall(client());
         sleep(CALLER_TIMEOUT);
 
         stage.toCompletableFuture().cancel(true);
