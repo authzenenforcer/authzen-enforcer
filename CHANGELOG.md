@@ -7,18 +7,21 @@ the API.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-29
+
 ### Added
 
 - `Enforcer` logs each evaluation that the PDP decided at debug level, with the outcome, the action
   name and the resource type, so that a deny of the PDP can be told from a refusal elsewhere in the
   application ([#211](https://github.com/authzenenforcer/authzen-enforcer/issues/211)).
 
-### Fixed
+### Security
 
 - `RouteOverrides` for `GET` now also apply to `HEAD` requests, which frameworks serve with the `GET`
   handler. Before, the PDP was asked about the inferred action and resource for `HEAD`. An action set
   for `GET` therefore also enforces `HEAD` where the action mapper exempts `HEAD`. Values for `HEAD`
-  still win.
+  still win
+  ([GHSA-rcwr-8c27-x77p](https://github.com/authzenenforcer/authzen-enforcer/security/advisories/GHSA-rcwr-8c27-x77p)).
 
 ## [0.8.0] - 2026-12-25
 
@@ -448,7 +451,8 @@ First release.
   and propagates the W3C trace context to the PDP.
 - `authzen-enforcer-bom` for aligning the versions of the modules.
 
-[Unreleased]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.3...v0.7.0
 [0.6.3]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.2...v0.6.3
