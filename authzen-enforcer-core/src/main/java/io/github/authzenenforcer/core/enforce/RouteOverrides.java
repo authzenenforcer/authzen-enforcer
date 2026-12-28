@@ -11,7 +11,8 @@ import java.util.Objects;
  *
  * <p>A route is identified by its pattern exactly as the framework declares it, such as
  * {@code /documents/{id}}, and optionally by an HTTP method. Values for a method win over values for
- * every method of the same route.
+ * every method of the same route. Values for {@code GET} also apply to {@code HEAD}, which frameworks
+ * serve with the {@code GET} handler; values for {@code HEAD} win over them.
  *
  * <p>Instances are immutable and thread-safe.
  */
@@ -52,7 +53,8 @@ public final class RouteOverrides {
      *
      * @param method       the HTTP method
      * @param routePattern the route pattern
-     * @return the values for the method combined with those for every method, or an empty spec
+     * @return the values for the method combined with those for every method, or an empty spec; for
+     *         {@code HEAD}, the values for {@code GET} come between the two
      */
     public PermissionSpec forRoute(String method, String routePattern) {
         Objects.requireNonNull(method, "method must not be null");
@@ -61,8 +63,13 @@ public final class RouteOverrides {
         if (methods == null) {
             return PermissionSpec.none();
         }
-        PermissionSpec any = methods.getOrDefault(ANY_METHOD, PermissionSpec.none());
-        return methods.getOrDefault(method.toUpperCase(Locale.ROOT), PermissionSpec.none()).orElse(any);
+        String name = method.toUpperCase(Locale.ROOT);
+        PermissionSpec values = methods.getOrDefault(name, PermissionSpec.none());
+        // The GET handler runs for HEAD too, so the PDP must be asked the same question
+        if (name.equals("HEAD")) {
+            values = values.orElse(methods.getOrDefault("GET", PermissionSpec.none()));
+        }
+        return values.orElse(methods.getOrDefault(ANY_METHOD, PermissionSpec.none()));
     }
 
     @Override
@@ -92,7 +99,8 @@ public final class RouteOverrides {
         }
 
         /**
-         * Sets the values for one method of a route, replacing earlier ones.
+         * Sets the values for one method of a route, replacing earlier ones. Values for {@code GET}
+         * also apply to {@code HEAD}, unless there are values for {@code HEAD}, which win one by one.
          *
          * @param method       the HTTP method, in any case
          * @param routePattern the route pattern, as the framework declares it

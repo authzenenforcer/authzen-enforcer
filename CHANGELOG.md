@@ -13,6 +13,13 @@ the API.
   name and the resource type, so that a deny of the PDP can be told from a refusal elsewhere in the
   application ([#211](https://github.com/authzenenforcer/authzen-enforcer/issues/211)).
 
+### Fixed
+
+- `RouteOverrides` for `GET` now also apply to `HEAD` requests, which frameworks serve with the `GET`
+  handler. Before, the PDP was asked about the inferred action and resource for `HEAD`. An action set
+  for `GET` therefore also enforces `HEAD` where the action mapper exempts `HEAD`. Values for `HEAD`
+  still win.
+
 ## [0.8.0] - 2026-12-25
 
 ### Added

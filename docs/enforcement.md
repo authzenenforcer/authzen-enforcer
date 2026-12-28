@@ -182,7 +182,8 @@ RouteOverrides overrides = RouteOverrides.builder()
 ```
 
 A route is matched by its pattern exactly as the framework declares it; values for a method win
-over values for every method.
+over values for every method. Values for `GET` also apply to `HEAD`, which frameworks serve with the
+`GET` handler; values for `HEAD` win over them.
 
 Each value replaces only its own part of what is inferred. An explicit resource type replaces the
 type and an explicit resource id the id, on collections as on single resources; whether the
