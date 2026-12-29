@@ -19,6 +19,18 @@ the API.
   of a `RouteOverrides` bean without effect are logged as warnings
   ([#178](https://github.com/authzenenforcer/authzen-enforcer/issues/178)).
 
+### Changed
+
+- `RouteOverrides`: a resource id, or a string in the resource properties or the context, that is
+  exactly one path variable of the route, such as `"{id}"`, now stands for its value in the request.
+  Before, the PDP was asked about the text `{id}` itself. `route(...)` throws an
+  `IllegalArgumentException` for a variable that the route does not have or has more than once, for one
+  combined with other text, and for one as the action or a type
+  ([#231](https://github.com/authzenenforcer/authzen-enforcer/issues/231)).
+- Spring Boot starter: values of a `RouteOverrides` bean that make a collection look like a single
+  resource, or let callers choose the collection, are logged as warnings at startup, as those of
+  `@CheckPermission` and `authzen.enforcer.routes` are.
+
 ## [0.8.1] - 2026-12-29
 
 ### Added

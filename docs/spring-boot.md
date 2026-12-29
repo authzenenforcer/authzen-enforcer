@@ -348,6 +348,9 @@ So that no setting is lost unnoticed, the application does not start if an entry
 - has a name that is not listed above. Spring Boot itself ignores unknown names;
 - is given together with a `RouteOverrides` bean of the application.
 
+The values of a `RouteOverrides` bean can name path variables in the same way; see
+[Enforcement](enforcement.md#explicit-values-win).
+
 Entries of a `RouteOverrides` bean that apply to no enforced route are only logged as warnings. So
 are entries under the base path of Spring Boot Actuator that match no route while the endpoints have
 a management port of their own, which the startup check does not see, and all entries in an

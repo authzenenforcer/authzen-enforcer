@@ -263,6 +263,119 @@ class RequestInferrerTest {
         assertEquals(Action.of("cancel"), evaluation.getAction());
     }
 
+    private static RequestInferrer.Builder reports(PermissionSpec.Builder spec) {
+        return RequestInferrer.builder().overrides(RouteOverrides.builder()
+                .route("/{tenant}/reports/{id}", spec.resourceType("report").build())
+                .build());
+    }
+
+    private static RequestDescription report(String tenant, String id) {
+        return request("GET", "/{tenant}/reports/{id}").pathVariable("tenant", tenant).pathVariable("id", id).build();
+    }
+
+    @Test
+    void fillsInThePathVariablesThatARouteOverrideNames() {
+        RequestInferrer inferrer = reports(PermissionSpec.builder()
+                .resourceId("{id}")
+                .resourceProperty("tenant", "{tenant}")
+                .resourceProperty("level", 3)
+                .context("source", "reports")
+                .context("nested", Map.of("ids", List.of("{id}", true), "template", "{ id }"))).build();
+
+        EvaluationRequest evaluation = evaluate(inferrer, report("acme", "7"), PermissionSpec.none());
+
+        assertEquals(Action.of("read"), evaluation.getAction());
+        assertEquals(Resource.builder().type("report").id("7").property("tenant", "acme").property("level", 3).build(),
+                evaluation.getResource());
+        assertEquals(Map.of("source", "reports", "nested", Map.of("ids", List.of("7", true), "template", "{ id }")),
+                evaluation.getContext().orElseThrow().asMap());
+    }
+
+    @Test
+    void fillsInAPathVariableThatOnlyANestedValueNames() {
+        RequestInferrer inferrer = reports(PermissionSpec.builder()
+                .resourceId("all")
+                .context("ids", List.of("{id}"))).build();
+
+        assertEquals(Map.of("ids", List.of("7")), evaluate(inferrer, report("acme", "7"), PermissionSpec.none())
+                .getContext().orElseThrow().asMap());
+    }
+
+    @Test
+    void takesThePathVariableOfARequestAsItIs() {
+        RequestInferrer inferrer = reports(PermissionSpec.builder().resourceId("{id}")).build();
+
+        assertEquals(Resource.of("report", "{tenant}"),
+                evaluate(inferrer, report("acme", "{tenant}"), PermissionSpec.none()).getResource());
+    }
+
+    @Test
+    void takesValuesOfTheEndpointAsTheyAre() {
+        RequestInferrer inferrer = reports(PermissionSpec.builder().resourceId("{id}")).build();
+
+        assertEquals(Resource.of("report", "{tenant}"), evaluate(inferrer, report("acme", "7"),
+                PermissionSpec.builder().resourceId("{tenant}").build()).getResource());
+    }
+
+    @Test
+    void refusesInvalidPathVariablesOfARouteOverrideThatNamesOne() {
+        RequestInferrer inferrer = reports(PermissionSpec.builder().resourceId("{id}")).build();
+
+        for (RequestDescription request : List.of(report("acme", ""), report("acme", "7\n"), report("a\u0000", "7"),
+                report("acme", "x".repeat(1025)))) {
+            Inference inference = inferrer.infer(request, PermissionSpec.none());
+
+            assertEquals(Inference.Kind.REFUSED, inference.getKind());
+            assertFalse(inference.isMisconfiguration());
+        }
+        Inference missing = inferrer.infer(request("GET", "/{tenant}/reports/{id}").pathVariable("tenant", "acme").build(),
+                PermissionSpec.none());
+        assertEquals(Optional.of("Route /{tenant}/reports/{id} has no value for path variable id"), missing.getReason());
+        assertTrue(missing.isMisconfiguration());
+    }
+
+    @Test
+    void limitsPathVariablesOfARouteOverrideAsTheResourceInferrerDoes() {
+        RequestInferrer inferrer = reports(PermissionSpec.builder().resourceId("{id}"))
+                .resourceInferrer(ResourceInferrer.builder().maxIdLength(3).build())
+                .build();
+
+        assertEquals("123", evaluate(inferrer, report("acm", "123"), PermissionSpec.none()).getResource().getId());
+        assertEquals(Inference.Kind.REFUSED, inferrer.infer(report("acm", "1234"), PermissionSpec.none()).getKind());
+    }
+
+    @Test
+    void refusesALongPathVariableOfARouteOverrideWithAnOwnResourceInferrer() {
+        RequestInferrer inferrer = reports(PermissionSpec.builder().resourceId("{id}"))
+                .resourceInferrer((request, actionGiven) -> InferredResource.single(Resource.of("own", "own")))
+                .build();
+
+        assertEquals("7", evaluate(inferrer, report("acme", "7"), PermissionSpec.none()).getResource().getId());
+        assertEquals(Inference.Kind.REFUSED,
+                inferrer.infer(report("acme", "x".repeat(1025)), PermissionSpec.none()).getKind());
+    }
+
+    @Test
+    void asksAboutHeadWithThePathVariablesOfAGetOverride() {
+        RequestInferrer inferrer = RequestInferrer.builder().overrides(RouteOverrides.builder()
+                .route("GET", "/{tenant}/reports/{id}",
+                        PermissionSpec.builder().resourceType("report").resourceId("{id}").build())
+                .build()).build();
+
+        assertEquals(Resource.of("report", "7"), evaluate(inferrer, request("HEAD", "/{tenant}/reports/{id}")
+                .pathVariable("tenant", "acme").pathVariable("id", "7").build(), PermissionSpec.none()).getResource());
+    }
+
+    @Test
+    void previewsThePathVariablesOfARouteOverrideAsPlaceholders() {
+        RoutePreview preview = reports(PermissionSpec.builder().resourceId("{id}")).build()
+                .preview("GET", "/{tenant}/reports/{id}", PermissionSpec.none());
+
+        assertEquals(RoutePreview.Kind.EVALUATE, preview.getKind());
+        assertEquals(Optional.of("report"), preview.getResourceType());
+        assertEquals(Optional.of("{id}"), preview.getResourceId());
+    }
+
     @Test
     void refusesInvalidInputWithoutNamingIt() {
         Inference inference = RequestInferrer.defaults()

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
@@ -140,6 +141,45 @@ class RouteOverridesTest {
         assertTrue(text.contains("Entry{/documents, "), text);
         assertTrue(text.contains("channel") && text.contains("owner"), text);
         assertFalse(text.contains("s3cret"), text);
+    }
+
+    @Test
+    void rejectsValuesThatCannotBeThePathVariableTheyName() {
+        assertInvalid("/reports/{id}", PermissionSpec.builder().resourceId("{reportId}"),
+                "The resource id of route /reports/{id} names the path variable reportId, which the route does not have");
+        assertInvalid("/reports/{id}/parts/{id}", PermissionSpec.builder().resourceId("{id}"), "has more than once");
+        assertInvalid("/reports/{id}", PermissionSpec.builder().resourceId("report-{id}"),
+                "combines the path variable id with other text");
+        assertInvalid("/reports/{id}", PermissionSpec.builder().resourceProperty("ref", "{id}{id}"),
+                "The resource property ref of route");
+        assertInvalid("/reports/{id}", PermissionSpec.builder().context("nested", Map.of("ids", List.of("{other}"))),
+                "The context member nested of route");
+        assertInvalid("/reports/{id}", PermissionSpec.builder().action("{id}"), "The action of route");
+        assertInvalid("/reports/{id}", PermissionSpec.builder().resourceType("{id}"), "set a literal value");
+        assertInvalid("/reports/{id}", PermissionSpec.builder().subjectType("{id}"), "The subject type of route");
+    }
+
+    private static void assertInvalid(String pattern, PermissionSpec.Builder spec, String message) {
+        String actual = assertThrows(IllegalArgumentException.class,
+                () -> RouteOverrides.builder().route("GET", pattern, spec.build())).getMessage();
+        assertTrue(actual.contains(message), actual);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/reports/{id}", "/reports/{id:[a-z]{2}}", "/reports/{ id : \\d+ }", "/reports/{*id}",
+            "/reports/{id}.{format}", "/reports/**/{id}"})
+    void acceptsThePathVariablesOfEveryPattern(String pattern) {
+        PermissionSpec spec = PermissionSpec.builder().resourceId("{id}").build();
+
+        assertEquals(spec, RouteOverrides.builder().route(pattern, spec).build().forRoute("GET", pattern));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{ id }", "{\"a\":1}", "id", "{", "", "{a}{b}"})
+    void acceptsLiteralValues(String value) {
+        PermissionSpec spec = PermissionSpec.builder().context("text", value).build();
+
+        assertEquals(spec, RouteOverrides.builder().route("/reports/{id}", spec).build().forRoute("GET", "/reports/{id}"));
     }
 
     private static RouteOverrides.Entry entry(String method, String action) {

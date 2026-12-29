@@ -151,6 +151,11 @@ another team or a vendor. The library has no notion of tenants; one client talks
   - I31 The values that a route override sets for `GET` also apply to `HEAD`, which frameworks serve with the `GET`
     handler; only values for `HEAD` win over them. Enforced: `enforce/RouteOverrides` `forRoute`,
     `Entry.appliesTo`.
+  - I33 A route override takes a value from the request only where it is exactly one path variable of the route,
+    and never the action or a type; any other value with such a variable is rejected when it is configured. The
+    value is taken as it is, not resolved again, and every path variable of the request is checked as in I13.
+    Explicit values of the endpoint are never resolved. Enforced: `enforce/RouteOverrides` `route`,
+    `enforce/RequestInferrer` `infer`, `internal/enforce/RouteValues`.
   - I15 An unauthenticated caller is denied without asking the PDP unless an anonymous subject is configured.
     Enforced: `enforce/RequestInferrer` `infer`, `subject`.
   - I16 Fail-open applies only to `PdpCommunicationException`; a resource property loader failure denies.

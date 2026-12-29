@@ -199,6 +199,50 @@ class RoutePropertiesTest {
     }
 
     @Test
+    void asksThePdpWithThePathVariablesOfARouteOverridesBean() {
+        servlet.withBean(RouteOverrides.class, () -> RouteOverrides.builder()
+                .route("/documents/{id}/cancel", PermissionSpec.builder().action("cancel").context("channel", "web").build())
+                .route("GET", "/{tenant}/reports/{id}", PermissionSpec.builder()
+                        .resourceType("report")
+                        .resourceId("{id}")
+                        .resourceProperty("tenant", "{tenant}")
+                        .build())
+                .build()).run(context -> {
+                    assertNull(context.getStartupFailure());
+                    MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).build();
+                    askWithTheConfiguredValues((method, path) -> mvc.perform(request(method, path)).andReturn()
+                            .getResponse().getStatus());
+                });
+    }
+
+    @Test
+    void failsToStartWithARouteOverridesBeanThatNamesAnUnknownPathVariable() {
+        servlet.withBean(RouteOverrides.class, () -> RouteOverrides.builder()
+                .route("/orders/{id}", PermissionSpec.builder().resourceId("{orderId}").build())
+                .build())
+                .run(context -> assertFails(context.getStartupFailure(), "names the path variable orderId"));
+    }
+
+    @Test
+    void warnsAboutValuesOfARouteOverridesBeanThatBlurACollection() {
+        List<String> warnings = warnings(ProtectedRoutesCheck.class, () -> servlet
+                .withBean(RouteOverrides.class, () -> RouteOverrides.builder()
+                        .route("/documents/{id}/cancel", PermissionSpec.builder().action("cancel").build())
+                        .route("/{tenant}/reports/{id}",
+                                PermissionSpec.builder().resourceType("report").resourceId("{id}").build())
+                        .route("/orders", PermissionSpec.builder().resourceType("order").build())
+                        .route("/orders/{id}/items", PermissionSpec.builder().resourceId("{id}").build())
+                        .build())
+                .run(context -> assertNull(context.getStartupFailure())));
+
+        assertEquals(2, warnings.size(), warnings::toString);
+        assertTrue(warnings.stream().anyMatch(warning -> warning.startsWith(
+                "The RouteOverrides bean sets the type of the collection /orders:")), warnings::toString);
+        assertTrue(warnings.stream().anyMatch(warning -> warning.startsWith("The RouteOverrides bean takes the id of"
+                + " the collection /orders/{id}/items from the request")), warnings::toString);
+    }
+
+    @Test
     void doesNotWarnAboutValuesThatNameASingleResource() {
         List<String> warnings = warnings(ProtectedRoutesCheck.class, () -> servlet.withPropertyValues(ROUTES)
                 .withPropertyValues("authzen.enforcer.routes[2].pattern=/orders/{id}/items",
