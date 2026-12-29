@@ -59,7 +59,7 @@ public final class PermissionHandlerAdapter implements HandlerAdapter, Ordered {
     private final HandlerAdapter handlerMethods;
     private final Scheduler scheduler;
     private final boolean restoreObservations;
-    private final PermissionRequests requests = new PermissionRequests(LOGGER);
+    private final PermissionRequests requests;
 
     /**
      * Creates the adapter.
@@ -85,6 +85,7 @@ public final class PermissionHandlerAdapter implements HandlerAdapter, Ordered {
         this.handlerMethods = handlerMethods;
         this.scheduler = scheduler;
         this.restoreObservations = restoreObservations;
+        this.requests = new PermissionRequests(LOGGER, permissions.getConfiguredRoutes());
     }
 
     @Override

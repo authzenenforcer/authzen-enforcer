@@ -39,7 +39,7 @@ public final class PermissionInterceptor implements HandlerInterceptor {
     private final HandlerPermissions permissions;
     private final ClaimsExtractor claimsExtractor;
     private final EnforcementResultHandler resultHandler;
-    private final PermissionRequests requests = new PermissionRequests(LOGGER);
+    private final PermissionRequests requests;
 
     /**
      * Creates the interceptor.
@@ -55,6 +55,7 @@ public final class PermissionInterceptor implements HandlerInterceptor {
         this.permissions = permissions;
         this.claimsExtractor = claimsExtractor;
         this.resultHandler = resultHandler;
+        this.requests = new PermissionRequests(LOGGER, permissions.getConfiguredRoutes());
     }
 
     @Override

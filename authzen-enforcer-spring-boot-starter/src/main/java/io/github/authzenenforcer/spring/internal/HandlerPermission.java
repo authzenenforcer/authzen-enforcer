@@ -137,6 +137,15 @@ public final class HandlerPermission {
     }
 
     /**
+     * Returns whether the handler sets the resource id explicitly.
+     *
+     * @return {@code true} if it does
+     */
+    public boolean setsResourceId() {
+        return resourceId != null;
+    }
+
+    /**
      * Returns whether the resource id comes from the request, through an expression that is not a
      * literal.
      *
@@ -226,12 +235,9 @@ public final class HandlerPermission {
                     + (value == null ? "null" : "a " + value.getClass().getName()) + " instead of a string");
         }
         String id = value.toString();
-        String problem = id.isEmpty() ? "an empty id"
-                : id.length() > maxIdLength ? "an id longer than " + maxIdLength + " characters"
-                : id.codePoints().anyMatch(c -> Character.getType(c) == Character.CONTROL) ? "an id with a control character"
-                : null;
+        String problem = ResourceIds.problem(id, maxIdLength);
         if (problem != null) {
-            throw new ExpressionFailure("The resourceId expression of " + handler + " gave " + problem);
+            throw new ExpressionFailure("The resourceId expression of " + handler + " gave an id that is " + problem);
         }
         return id;
     }

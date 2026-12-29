@@ -20,6 +20,7 @@ import io.github.authzenenforcer.core.spi.PepTracer;
 import io.github.authzenenforcer.spring.internal.CallerAuthorities;
 import io.github.authzenenforcer.spring.internal.EnforcedHandlerTypes;
 import io.github.authzenenforcer.spring.internal.AbstractOAuth2ClientCredentials;
+import io.github.authzenenforcer.spring.internal.ConfiguredRoutes;
 import io.github.authzenenforcer.spring.internal.DpopTokenRequestFilter;
 import io.github.authzenenforcer.spring.internal.DpopTokenRequestInterceptor;
 import io.github.authzenenforcer.spring.internal.DpopTokenRequests;
@@ -39,6 +40,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
 import org.springframework.beans.factory.config.DependencyDescriptor;
 import org.springframework.core.MethodParameter;
+import org.springframework.core.env.Environment;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceReactiveOAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.InMemoryReactiveOAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.ReactiveOAuth2AuthorizedClientProviderBuilder;
@@ -217,6 +219,30 @@ public class AuthZenAutoConfiguration {
     }
 
     /**
+     * Reads the explicit values of single routes from {@code authzen.enforcer.routes}. The
+     * enforcement gives them to the enforcer with each request, so they also apply with an
+     * {@link Enforcer} or a {@link RequestInferrer} bean of the application.
+     *
+     * @param properties  the properties
+     * @param environment the environment
+     * @param overrides   the route overrides
+     * @return the routes
+     * @throws IllegalStateException if an entry is invalid, or if the application has a
+     *                               {@link RouteOverrides} bean as well
+     */
+    @Bean
+    public ConfiguredRoutes authZenConfiguredRoutes(AuthZenProperties properties, Environment environment,
+            ObjectProvider<RouteOverrides> overrides) {
+        ConfiguredRoutes routes = ConfiguredRoutes.of(properties, environment);
+        // The default bean is none(); with a bean of the application, two places would set the same values
+        if (!routes.isEmpty() && overrides.stream().anyMatch(bean -> bean != RouteOverrides.none())) {
+            throw new IllegalStateException("The application sets the values of routes both in"
+                    + " authzen.enforcer.routes and in a RouteOverrides bean; use one of them");
+        }
+        return routes;
+    }
+
+    /**
      * Creates the policy for requests without a decision.
      *
      * @param properties the properties
@@ -287,12 +313,13 @@ public class AuthZenAutoConfiguration {
      *
      * @param beans    the bean factory
      * @param enforced the types a web integration enforces, if there is one
+     * @param routes   the explicit values of single routes
      * @return the check
      */
     @Bean
     public UnenforcedAnnotationsCheck authZenUnenforcedAnnotationsCheck(ConfigurableListableBeanFactory beans,
-            ObjectProvider<EnforcedHandlerTypes> enforced) {
-        return new UnenforcedAnnotationsCheck(beans, enforced);
+            ObjectProvider<EnforcedHandlerTypes> enforced, ConfiguredRoutes routes) {
+        return new UnenforcedAnnotationsCheck(beans, enforced, routes);
     }
 
     // Without a credential the PDP rejects every request, so a registration that cannot be used

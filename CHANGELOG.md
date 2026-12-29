@@ -13,6 +13,11 @@ the API.
   routePattern)` tells whether an entry is used for a route, so that a framework integration can
   report entries that match no route
   ([#228](https://github.com/authzenenforcer/authzen-enforcer/issues/228)).
+- Spring Boot starter: `authzen.enforcer.routes` sets the action, resource, subject type and context
+  of single routes in the configuration, with path variables such as `"{id}"` as values. The
+  application does not start with an entry that is invalid or applies to no enforced route. Entries
+  of a `RouteOverrides` bean without effect are logged as warnings
+  ([#178](https://github.com/authzenenforcer/authzen-enforcer/issues/178)).
 
 ## [0.8.1] - 2026-12-29
 

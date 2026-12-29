@@ -23,15 +23,18 @@ final class PermissionRequests {
     private static final int MAX_WARNED = 1000;
 
     private final System.Logger logger;
+    private final ConfiguredRoutes routes;
     private final Set<String> warned = ConcurrentHashMap.newKeySet();
 
     /**
      * Creates the requests.
      *
      * @param logger the logger of refusals
+     * @param routes the explicit values of single routes, which lose to those of a handler
      */
-    PermissionRequests(System.Logger logger) {
+    PermissionRequests(System.Logger logger, ConfiguredRoutes routes) {
         this.logger = logger;
+        this.routes = routes;
     }
 
     /**
@@ -81,7 +84,7 @@ final class PermissionRequests {
      * @param pathVariables the path variables
      * @param view          the request as expressions see it
      * @param claims        the caller's claims, or empty for an anonymous caller
-     * @return what to ask, or the refusal if an expression failed
+     * @return what to ask, or the refusal if an expression failed or a configured value cannot be resolved
      */
     Prepared prepare(HandlerPermission permission, String method, String routePattern,
             Map<String, String> pathVariables, RequestView view, Optional<Map<String, Object>> claims) {
@@ -100,8 +103,9 @@ final class PermissionRequests {
         PermissionSpec spec;
         try {
             spec = permission.spec(Expressions.context(pathVariables, view,
-                    claims.map(CallerAuthorities::detach).map(Collections::unmodifiableMap).orElse(null)));
-        } catch (HandlerPermission.ExpressionFailure e) {
+                    claims.map(CallerAuthorities::detach).map(Collections::unmodifiableMap).orElse(null)))
+                    .orElse(routes.forRequest(method, routePattern, pathVariables));
+        } catch (HandlerPermission.ExpressionFailure | ConfiguredRoutes.InvalidVariable e) {
             return new Prepared(null, null, refused(e.getMessage()));
         }
         RequestDescription.Builder description = RequestDescription.builder()
