@@ -44,6 +44,13 @@ action up to the first one denied, and none if the check as a whole got no decis
 names the subject, the resource id, properties or the context of the response, since they may hold
 personal data.
 
+The logger of these lines is `io.github.authzenenforcer.core.enforce.Enforcer`; what is inferred, and
+why a request is refused, is logged by `io.github.authzenenforcer.core.enforce.RequestInferrer`. The
+SDK logs with `System.Logger`, which writes to `java.util.logging` unless your application has another
+backend for it. There, debug is the level `FINE`, which the handler must let through as well. In a
+Spring Boot application, set the levels as for any other logger; see
+[Spring Boot](spring-boot.md#observability).
+
 The enforcer never throws for a request it cannot decide; every failure is a result. A `FAILED`
 request is also logged as a warning, at most once a minute, with the type and message of the failure,
 such as `Credential provider failed to supply a credential` or `PDP did not respond in time`, and the
