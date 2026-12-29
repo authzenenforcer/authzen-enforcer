@@ -185,6 +185,10 @@ A route is matched by its pattern exactly as the framework declares it; values f
 over values for every method. Values for `GET` also apply to `HEAD`, which frameworks serve with the
 `GET` handler; values for `HEAD` win over them.
 
+An entry whose pattern matches no route has no effect, for example because of a typo. A framework
+integration can find such entries at startup: `overrides.getEntries()` lists them, and
+`entry.appliesTo(method, routePattern)` tells whether an entry is used for a route.
+
 Each value replaces only its own part of what is inferred. An explicit resource type replaces the
 type and an explicit resource id the id, on collections as on single resources; whether the
 resource is a collection, and so the action, and its enclosing resources still come from the route:

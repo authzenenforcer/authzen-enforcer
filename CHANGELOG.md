@@ -7,6 +7,13 @@ the API.
 
 ## [Unreleased]
 
+### Added
+
+- `RouteOverrides.getEntries()` lists the entries, and `RouteOverrides.Entry.appliesTo(method,
+  routePattern)` tells whether an entry is used for a route, so that a framework integration can
+  report entries that match no route
+  ([#228](https://github.com/authzenenforcer/authzen-enforcer/issues/228)).
+
 ## [0.8.1] - 2026-12-29
 
 ### Added
