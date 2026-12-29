@@ -1,5 +1,7 @@
 package io.github.authzenenforcer.core.enforce;
 
+import io.github.authzenenforcer.core.internal.enforce.RouteValues;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -17,6 +19,21 @@ import java.util.Optional;
  * {@code /documents/{id}}, and optionally by an HTTP method. Values for a method win over values for
  * every method of the same route. Values for {@code GET} also apply to {@code HEAD}, which frameworks
  * serve with the {@code GET} handler; values for {@code HEAD} win over them.
+ *
+ * <p>A resource id, or a string in the resource properties or the context, that is exactly one path
+ * variable of the route in braces, such as <code>&#123;id&#125;</code>, stands for the value of that
+ * variable in the request, which the {@link RequestInferrer} fills in. Every other value is literal,
+ * as are the action and the types. For example, these values make a route enforceable whose resource
+ * cannot be inferred:
+ * <pre>{@code
+ * RouteOverrides.builder()
+ *         .route("/{tenant}/reports/{id}", PermissionSpec.builder()
+ *                 .resourceType("report")
+ *                 .resourceId("{id}")
+ *                 .resourceProperty("tenant", "{tenant}")
+ *                 .build())
+ *         .build();
+ * }</pre>
  *
  * <p>Instances are immutable and thread-safe.
  */
@@ -64,7 +81,8 @@ public final class RouteOverrides {
      * @param method       the HTTP method
      * @param routePattern the route pattern
      * @return the values for the method combined with those for every method, or an empty spec; for
-     *         {@code HEAD}, the values for {@code GET} come between the two
+     *         {@code HEAD}, the values for {@code GET} come between the two. Path variables are in
+     *         them as they were given, not as values of a request
      */
     public PermissionSpec forRoute(String method, String routePattern) {
         Objects.requireNonNull(method, "method must not be null");
@@ -207,6 +225,9 @@ public final class RouteOverrides {
          * @param routePattern the route pattern, as the framework declares it
          * @param spec         the values
          * @return this builder
+         * @throws IllegalArgumentException if a value names a path variable that the pattern does not
+         *                                  have or has more than once, combines one with other text, or
+         *                                  is one where only a literal is possible
          */
         public Builder route(String routePattern, PermissionSpec spec) {
             return put(ANY_METHOD, routePattern, spec);
@@ -220,6 +241,8 @@ public final class RouteOverrides {
          * @param routePattern the route pattern, as the framework declares it
          * @param spec         the values
          * @return this builder
+         * @throws IllegalArgumentException if the method is empty, or for a value as in
+         *                                  {@link #route(String, PermissionSpec)}
          */
         public Builder route(String method, String routePattern, PermissionSpec spec) {
             Objects.requireNonNull(method, "method must not be null");
@@ -232,6 +255,7 @@ public final class RouteOverrides {
         private Builder put(String method, String routePattern, PermissionSpec spec) {
             Objects.requireNonNull(routePattern, "routePattern must not be null");
             Objects.requireNonNull(spec, "spec must not be null");
+            RouteValues.check(routePattern, spec);
             routes.computeIfAbsent(routePattern, pattern -> new LinkedHashMap<>()).put(method, spec);
             return this;
         }

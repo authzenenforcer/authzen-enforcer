@@ -156,8 +156,13 @@ public final class ProtectedRoutesCheck implements SmartInitializingSingleton, E
     // resourceId = "#id". Without the action, the action of a collection, such as list, is inferred
     private void checkCollection(HandlerPermission permission, String pattern, List<String> methods) {
         Set<String> warnings = new LinkedHashSet<>();
+        // An application has values of the one or of the other, never of both
+        boolean properties = !permissions.getConfiguredRoutes().isEmpty();
+        String source = properties ? ConfiguredRoutes.PROPERTY : "The RouteOverrides bean";
         for (String method : methods) {
-            PermissionSpec configured = permissions.getConfiguredRoutes().forCheck(method, pattern);
+            PermissionSpec configured = properties
+                    ? permissions.getConfiguredRoutes().forCheck(method, pattern)
+                    : overrides.forRoute(method, pattern);
             boolean typeConfigured = !permission.setsResourceType() && configured.getResourceType().isPresent();
             boolean idConfigured = !permission.setsResourceId() && ConfiguredRoutes.takesResourceIdFromRequest(configured);
             boolean type = permission.setsResourceType() || typeConfigured;
@@ -168,17 +173,17 @@ public final class ProtectedRoutesCheck implements SmartInitializingSingleton, E
                 continue;
             }
             if (type) {
-                warnings.add((typeConfigured ? ConfiguredRoutes.PROPERTY : permission.getHandler())
+                warnings.add((typeConfigured ? source : permission.getHandler())
                         + " sets the type of the collection " + pattern
                         + ": the PDP is asked about {type: <that type>, id: <collection>}, as about a single resource"
                         + " of that type with that id. Give collections a type that no single resource has");
             }
             if (idFromRequest) {
-                warnings.add((idConfigured ? ConfiguredRoutes.PROPERTY : permission.getHandler())
+                warnings.add((idConfigured ? source : permission.getHandler())
                         + " takes the id of the collection " + pattern
                         + " from the request, so callers choose which collection the PDP is asked about."
                         + " Use a literal id, such as "
-                        + (idConfigured ? "resource-id: documents" : "resourceId = \"'documents'\""));
+                        + (idConfigured ? "documents" : "resourceId = \"'documents'\""));
             }
         }
         warnings.forEach(warning -> LOGGER.log(Level.WARNING, warning));

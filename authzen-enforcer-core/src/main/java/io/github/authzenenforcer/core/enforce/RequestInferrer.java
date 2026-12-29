@@ -1,6 +1,8 @@
 package io.github.authzenenforcer.core.enforce;
 
 import io.github.authzenenforcer.core.internal.enforce.RoutePattern;
+import io.github.authzenenforcer.core.internal.enforce.RouteResourceInferrer;
+import io.github.authzenenforcer.core.internal.enforce.RouteValues;
 import io.github.authzenenforcer.core.internal.text.LogText;
 import io.github.authzenenforcer.core.model.Action;
 import io.github.authzenenforcer.core.model.Context;
@@ -33,11 +35,19 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@code GET /documents} is a {@code list} of {@code {type: "folder", id: "documents"}}. Whether
  * the resource is a collection, and so the action, and its enclosing resources still come from the
  * route. With both a type and an id, a route that cannot be inferred from is not refused: the
- * explicit resource is used as a single resource. A path variable that is invalid, such as one
- * that is too long, is refused in any case. The properties of the inferred resource, such as
+ * explicit resource is used as a single resource. On every other route, a
+ * path variable that is invalid, such as one that is too long, is refused even if the explicit
+ * values replace it. The properties of the inferred resource, such as
  * {@code parent} and {@code ancestors}, stay when an explicit type or id replaces its type or id;
  * an explicit resource property replaces only the property with the same name. The context holds
  * the members of the spec and the override; nothing is added by default.
+ *
+ * <p>Values of a route override that name a {@linkplain RouteOverrides path variable} are replaced by
+ * its value in the request. Every path variable of such a request must be one that is accepted as an
+ * id: not empty, without control characters, and no longer than the
+ * {@linkplain ResourceInferrer.Builder#maxIdLength(int) limit} of the resource inferrer, or
+ * {@value ResourceInferrer.Builder#DEFAULT_MAX_ID_LENGTH} characters with an own implementation of
+ * {@link ResourceInferrer}. Values of the endpoint are used as they are.
  *
  * <p>A request is {@linkplain Inference.Kind#NOT_ENFORCED not enforced} if the action mapper
  * exempts its method and no action is set explicitly. An anonymous caller is
@@ -100,8 +110,9 @@ public final class RequestInferrer {
         Objects.requireNonNull(request, "request must not be null");
         Objects.requireNonNull(spec, "spec must not be null");
         String method = request.getMethod();
-        PermissionSpec explicit = spec.orElse(overrides.forRoute(method, request.getRoutePattern()));
-        if (explicit.getAction().isEmpty() && !actionMapper.enforces(method)) {
+        PermissionSpec override = overrides.forRoute(method, request.getRoutePattern());
+        // The action is never taken from a path variable
+        if (spec.getAction().or(override::getAction).isEmpty() && !actionMapper.enforces(method)) {
             return Inference.notEnforced();
         }
         Optional<Map<String, Object>> claims = request.getClaims();
@@ -109,6 +120,7 @@ public final class RequestInferrer {
             return Inference.unauthenticated();
         }
         try {
+            PermissionSpec explicit = spec.orElse(RouteValues.resolve(override, request, maxIdLength()));
             InferredResource inferred = resource(request, explicit);
             String action = explicit.getAction()
                     .or(() -> actionMapper.action(method, inferred.isCollection()))
@@ -138,6 +150,12 @@ public final class RequestInferrer {
             log(e);
             return Inference.refused(e);
         }
+    }
+
+    private int maxIdLength() {
+        return resourceInferrer instanceof RouteResourceInferrer routes
+                ? routes.getMaxIdLength()
+                : ResourceInferrer.Builder.DEFAULT_MAX_ID_LENGTH;
     }
 
     // The subject of a permission check, from the same resolver and anonymous subject as a route; empty
@@ -183,7 +201,8 @@ public final class RequestInferrer {
      *
      * <p>Like {@code check}, it finds problems of the route itself, not invalid input of a request.
      * Explicit values that depend on the request are not known before it: pass only the ones
-     * that do not in {@code spec}; route overrides apply as for a request.
+     * that do not in {@code spec}; route overrides apply as for a request, with the path variables
+     * they name as placeholders.
      *
      * @param method       the HTTP method
      * @param routePattern the route pattern

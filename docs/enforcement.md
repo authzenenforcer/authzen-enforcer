@@ -185,6 +185,27 @@ A route is matched by its pattern exactly as the framework declares it; values f
 over values for every method. Values for `GET` also apply to `HEAD`, which frameworks serve with the
 `GET` handler; values for `HEAD` win over them.
 
+A resource id, or a string in the resource properties or the context, that is exactly one path
+variable of the route in braces stands for its value in the request. So a route can be enforced whose
+resource cannot be inferred:
+
+```java
+RouteOverrides overrides = RouteOverrides.builder()
+        .route("/{tenant}/reports/{id}", PermissionSpec.builder()
+                .resourceType("report")
+                .resourceId("{id}")
+                .resourceProperty("tenant", "{tenant}")
+                .build())
+        .build();
+```
+
+`GET /acme/reports/7` asks about the report `7` with the property `tenant: "acme"`. Every other value
+is literal, as are the action and the types. `route(...)` throws an `IllegalArgumentException` for a
+variable that the pattern does not have or has more than once, and for one combined with other text,
+such as `"report-{id}"`. A request is refused if a value names a path variable and any path variable of
+the request is empty, too long or has a control character. A `PermissionSpec` that is passed for the
+endpoint itself is used as it is: fill in values of the request before.
+
 An entry whose pattern matches no route has no effect, for example because of a typo. A framework
 integration can find such entries at startup: `overrides.getEntries()` lists them, and
 `entry.appliesTo(method, routePattern)` tells whether an entry is used for a route. The Spring Boot
@@ -210,8 +231,9 @@ cannot choose which collection is asked about. The Spring Boot starter warns abo
 except where an explicit action, a type and an id from the request together name a single resource.
 
 With both a type and an id, the resource is taken as given even on a route that cannot be inferred
-from, such as `/{tenant}/documents`. An invalid path variable is refused in any case, whether the
-explicit values use it or not. Each inference step is also a replaceable component:
+from, such as `/{tenant}/documents`; its path variables are then only checked if a route override names
+one. On every other route, an invalid path variable is refused whether the explicit values use it or
+not. Each inference step is also a replaceable component:
 `ActionMapper`, `ResourceInferrer` and `SubjectResolver`.
 
 Explicit resource properties (`PermissionSpec.builder().resourceProperty(name, value)`) go into

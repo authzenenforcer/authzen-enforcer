@@ -38,6 +38,15 @@ public final class RouteResourceInferrer implements ResourceInferrer {
         this.maxIdLength = maxIdLength;
     }
 
+    /**
+     * Returns the longest id accepted from a path variable.
+     *
+     * @return the number of characters
+     */
+    public int getMaxIdLength() {
+        return maxIdLength;
+    }
+
     @Override
     public InferredResource infer(RequestDescription request, boolean actionGiven) {
         String pattern = request.getRoutePattern();
@@ -46,7 +55,8 @@ public final class RouteResourceInferrer implements ResourceInferrer {
         Resource.Builder resource = Resource.builder();
         for (int i = 0; i < shape.variables().size(); i++) {
             Owned variable = shape.variables().get(i);
-            String id = id(pattern, variable.name(), request.getPathVariables().get(variable.name()));
+            String id = PathVariables.checked(pattern, variable.name(),
+                    PathVariables.required(pattern, variable.name(), request.getPathVariables()), maxIdLength);
             String type = type(variable.segment());
             if (shape.collection() == null && i == shape.variables().size() - 1) {
                 resource.type(type).id(id);
@@ -140,22 +150,6 @@ public final class RouteResourceInferrer implements ResourceInferrer {
         return ((RoutePattern.Literal) segment).text();
     }
 
-    private String id(String pattern, String name, String value) {
-        if (value == null) {
-            throw new InferenceException("Route " + LogText.of(pattern) + " has no value for path variable " + name, true);
-        }
-        if (value.isEmpty()) {
-            throw invalid(pattern, name, "is empty");
-        }
-        if (value.length() > maxIdLength) {
-            throw invalid(pattern, name, "is longer than " + maxIdLength + " characters");
-        }
-        if (value.codePoints().anyMatch(c -> Character.getType(c) == Character.CONTROL)) {
-            throw invalid(pattern, name, "contains a control character");
-        }
-        return value;
-    }
-
     private String type(String segment) {
         String named = typeNames.get(segment);
         if (named != null) {
@@ -166,11 +160,6 @@ public final class RouteResourceInferrer implements ResourceInferrer {
 
     private static InferenceException refused(String pattern, String reason) {
         return new InferenceException("Cannot infer the resource of route " + LogText.of(pattern) + ": " + reason, true);
-    }
-
-    // The value is left out of the message, since callers control it
-    private static InferenceException invalid(String pattern, String name, String problem) {
-        return new InferenceException("Path variable " + name + " of route " + LogText.of(pattern) + " " + problem, false);
     }
 
     @Override
