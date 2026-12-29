@@ -237,6 +237,13 @@ public class AuthZenProperties {
          */
         private List<String> excludePaths = new ArrayList<>();
 
+        /**
+         * Explicit values of single routes, such as the action of POST /documents/{id}/cancel. They
+         * win over what is inferred and lose to the values of @CheckPermission. An entry does not
+         * make a route enforced; one that applies to no enforced route fails the startup.
+         */
+        private List<Route> routes = new ArrayList<>();
+
         /** HTTP status of a request for which the PDP gave no decision: 403 or 503. */
         private int errorStatus = EnforcementResult.FORBIDDEN;
 
@@ -291,6 +298,24 @@ public class AuthZenProperties {
          */
         public void setExcludePaths(List<String> excludePaths) {
             this.excludePaths = excludePaths;
+        }
+
+        /**
+         * Returns the explicit values of single routes.
+         *
+         * @return the entries
+         */
+        public List<Route> getRoutes() {
+            return routes;
+        }
+
+        /**
+         * Sets the explicit values of single routes.
+         *
+         * @param routes the entries
+         */
+        public void setRoutes(List<Route> routes) {
+            this.routes = routes;
         }
 
         /**
@@ -354,6 +379,195 @@ public class AuthZenProperties {
          */
         public Resource getResource() {
             return resource;
+        }
+    }
+
+    /**
+     * Explicit values of a route, an entry of {@code authzen.enforcer.routes}. Every value is
+     * optional, but an entry has at least one.
+     *
+     * <p>A resource id, a resource property or a context value that is exactly a path variable of the
+     * pattern in braces, such as <code>&#123;id&#125;</code>, is the value of that variable in the
+     * request. In YAML, such a value needs quotes. Any other value is literal.
+     */
+    public static class Route {
+
+        /** Route pattern as the handler declares it, such as /documents/{id}/cancel. */
+        private String pattern;
+
+        /** HTTP methods the entry applies to; without them, it applies to every method. */
+        private List<String> methods;
+
+        /** Action name. */
+        private String action;
+
+        /** Resource type. */
+        private String resourceType;
+
+        /** Resource id: a literal or one path variable, such as {id}. */
+        private String resourceId;
+
+        /** Subject type. */
+        private String subjectType;
+
+        /**
+         * Members of resource.properties: strings, numbers, booleans or path variables. Each one
+         * replaces only the inferred property with the same name.
+         */
+        private Map<String, Object> resourceProperties = new LinkedHashMap<>();
+
+        /** Members of the context: strings, numbers, booleans or path variables. */
+        private Map<String, Object> context = new LinkedHashMap<>();
+
+        /**
+         * Creates an entry without values.
+         */
+        public Route() {
+            // Bound by Spring Boot
+        }
+
+        /**
+         * Returns the route pattern.
+         *
+         * @return the pattern
+         */
+        public String getPattern() {
+            return pattern;
+        }
+
+        /**
+         * Sets the route pattern.
+         *
+         * @param pattern the pattern
+         */
+        public void setPattern(String pattern) {
+            this.pattern = pattern;
+        }
+
+        /**
+         * Returns the HTTP methods the entry applies to.
+         *
+         * @return the methods, or {@code null} for every method
+         */
+        public List<String> getMethods() {
+            return methods;
+        }
+
+        /**
+         * Sets the HTTP methods the entry applies to.
+         *
+         * @param methods the methods
+         */
+        public void setMethods(List<String> methods) {
+            this.methods = methods;
+        }
+
+        /**
+         * Returns the action name.
+         *
+         * @return the name, or {@code null} to infer it
+         */
+        public String getAction() {
+            return action;
+        }
+
+        /**
+         * Sets the action name.
+         *
+         * @param action the name
+         */
+        public void setAction(String action) {
+            this.action = action;
+        }
+
+        /**
+         * Returns the resource type.
+         *
+         * @return the type, or {@code null} to infer it
+         */
+        public String getResourceType() {
+            return resourceType;
+        }
+
+        /**
+         * Sets the resource type.
+         *
+         * @param resourceType the type
+         */
+        public void setResourceType(String resourceType) {
+            this.resourceType = resourceType;
+        }
+
+        /**
+         * Returns the resource id.
+         *
+         * @return the id or a path variable in braces, or {@code null} to infer it
+         */
+        public String getResourceId() {
+            return resourceId;
+        }
+
+        /**
+         * Sets the resource id.
+         *
+         * @param resourceId the id or a path variable in braces
+         */
+        public void setResourceId(String resourceId) {
+            this.resourceId = resourceId;
+        }
+
+        /**
+         * Returns the subject type.
+         *
+         * @return the type, or {@code null} to infer it
+         */
+        public String getSubjectType() {
+            return subjectType;
+        }
+
+        /**
+         * Sets the subject type.
+         *
+         * @param subjectType the type
+         */
+        public void setSubjectType(String subjectType) {
+            this.subjectType = subjectType;
+        }
+
+        /**
+         * Returns the resource properties.
+         *
+         * @return the properties by name
+         */
+        public Map<String, Object> getResourceProperties() {
+            return resourceProperties;
+        }
+
+        /**
+         * Sets the resource properties.
+         *
+         * @param resourceProperties the properties by name
+         */
+        public void setResourceProperties(Map<String, Object> resourceProperties) {
+            this.resourceProperties = resourceProperties;
+        }
+
+        /**
+         * Returns the members of the context.
+         *
+         * @return the members by name
+         */
+        public Map<String, Object> getContext() {
+            return context;
+        }
+
+        /**
+         * Sets the members of the context.
+         *
+         * @param context the members by name
+         */
+        public void setContext(Map<String, Object> context) {
+            this.context = context;
         }
     }
 

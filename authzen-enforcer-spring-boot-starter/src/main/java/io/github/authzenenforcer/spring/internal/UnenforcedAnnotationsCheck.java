@@ -26,17 +26,20 @@ public final class UnenforcedAnnotationsCheck implements SmartInitializingSingle
 
     private final ConfigurableListableBeanFactory beans;
     private final ObjectProvider<EnforcedHandlerTypes> enforced;
+    private final ConfiguredRoutes routes;
 
     /**
      * Creates the check.
      *
      * @param beans    the bean factory
      * @param enforced the types a web integration enforces, if there is one
+     * @param routes   the explicit values of single routes, which a web integration uses
      */
     public UnenforcedAnnotationsCheck(ConfigurableListableBeanFactory beans,
-            ObjectProvider<EnforcedHandlerTypes> enforced) {
+            ObjectProvider<EnforcedHandlerTypes> enforced, ConfiguredRoutes routes) {
         this.beans = beans;
         this.enforced = enforced;
+        this.routes = routes;
     }
 
     @Override
@@ -46,6 +49,10 @@ public final class UnenforcedAnnotationsCheck implements SmartInitializingSingle
         String why = integration != null
                 ? "only handler methods of controllers are enforced"
                 : "this application has no Spring MVC or Spring WebFlux enforcement";
+        // Not a failure: the same configuration may serve a web application and a job or a test without one
+        if (integration == null && !routes.isEmpty()) {
+            LOGGER.log(Level.WARNING, ConfiguredRoutes.PROPERTY + " has no effect: " + why);
+        }
         Arrays.stream(beans.getBeanDefinitionNames())
                 .map(this::type)
                 .filter(type -> type != null && !type.getName().startsWith("org.springframework."))

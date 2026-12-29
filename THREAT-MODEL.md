@@ -182,6 +182,11 @@ another team or a vendor. The library has no notion of tenants; one client talks
   - I22 A token response that is not 2xx or has an `error` member is an error even if it carries a token.
     Enforced: `internal/TokenResponseReader` `read` (reactive); the servlet client keeps Spring Security's error
     handling (`internal/DpopTokenRequestInterceptor` `tokenResponseClient`).
+  - I32 The values of `authzen.enforcer.routes` lose to the annotation, and are found by the matched route pattern
+    only. Every path variable of a request to such a route is checked as in I13. An entry that is invalid, repeats
+    another or applies to no enforced route fails the startup, except one that may be on a separate management
+    port or in an application without web enforcement, which is logged. Enforced: `internal/ConfiguredRoutes` `of`,
+    `forRequest`; `internal/PermissionRequests` `prepare`; `internal/ProtectedRoutesCheck` `checkOverrides`.
 - sinks: the handler invocation; the PEP token used for PDP calls
 
 ### S5 Observability

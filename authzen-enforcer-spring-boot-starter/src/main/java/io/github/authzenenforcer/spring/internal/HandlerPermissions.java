@@ -35,6 +35,7 @@ public final class HandlerPermissions {
     private final boolean enforceAll;
     private final List<PathPattern> excludePaths;
     private final int maxIdLength;
+    private final ConfiguredRoutes configuredRoutes;
     private final Function<Class<?>, List<Class<?>>> advice;
     // As many entries as there are handler methods and route patterns, which requests cannot add to
     private final Map<Key, HandlerPermission> permissions = new ConcurrentHashMap<>();
@@ -49,7 +50,7 @@ public final class HandlerPermissions {
      * @throws IllegalStateException if an exclude path is not a valid pattern
      */
     public HandlerPermissions(boolean enforceAll, List<String> excludePaths, int maxIdLength) {
-        this(enforceAll, excludePaths, maxIdLength, type -> List.of());
+        this(enforceAll, excludePaths, maxIdLength, type -> List.of(), ConfiguredRoutes.none());
     }
 
     /**
@@ -60,10 +61,12 @@ public final class HandlerPermissions {
      * @param maxIdLength  the maximum length of a resource id that an expression gives
      * @param advice       the types of the controller advice that applies to a controller type,
      *                     whose {@code @ModelAttribute} methods bind data for its handlers
+     * @param routes       the explicit values of single routes, which lose to those of a handler
      * @throws IllegalStateException if an exclude path is not a valid pattern
      */
     public HandlerPermissions(boolean enforceAll, List<String> excludePaths, int maxIdLength,
-            Function<Class<?>, List<Class<?>>> advice) {
+            Function<Class<?>, List<Class<?>>> advice, ConfiguredRoutes routes) {
+        this.configuredRoutes = routes;
         this.advice = advice;
         this.enforceAll = enforceAll;
         this.maxIdLength = maxIdLength;
@@ -85,6 +88,15 @@ public final class HandlerPermissions {
                 .<Class<?>>map(ControllerAdviceBean::getBeanType)
                 .filter(Objects::nonNull)
                 .toList();
+    }
+
+    /**
+     * Returns the explicit values of single routes.
+     *
+     * @return the routes
+     */
+    ConfiguredRoutes getConfiguredRoutes() {
+        return configuredRoutes;
     }
 
     /**

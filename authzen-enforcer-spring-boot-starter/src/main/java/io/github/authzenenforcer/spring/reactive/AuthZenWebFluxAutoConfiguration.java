@@ -3,11 +3,14 @@ package io.github.authzenenforcer.spring.reactive;
 import io.github.authzenenforcer.core.client.AuthZenClient;
 import io.github.authzenenforcer.core.enforce.Enforcer;
 import io.github.authzenenforcer.core.enforce.ResourceInferrer;
+import io.github.authzenenforcer.core.enforce.RouteOverrides;
 import io.github.authzenenforcer.spring.AuthZenAutoConfiguration;
 import io.github.authzenenforcer.spring.AuthZenProperties;
 import io.github.authzenenforcer.spring.internal.CallerAuthorities;
 import io.github.authzenenforcer.spring.internal.HandlerAdapterOrderCheck;
+import io.github.authzenenforcer.spring.internal.ConfiguredRoutes;
 import io.github.authzenenforcer.spring.internal.HandlerPermissions;
+import io.github.authzenenforcer.spring.internal.ManagementRoutes;
 import io.github.authzenenforcer.spring.internal.PermissionHandlerAdapter;
 import io.github.authzenenforcer.spring.internal.ProtectedRoutesCheck;
 import io.github.authzenenforcer.spring.internal.ReactiveRoutes;
@@ -24,6 +27,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.util.ClassUtils;
 import org.springframework.web.reactive.HandlerAdapter;
 import org.springframework.web.reactive.result.method.annotation.RequestMappingHandlerAdapter;
@@ -105,13 +109,15 @@ public class AuthZenWebFluxAutoConfiguration {
      *
      * @param properties the properties
      * @param context    the application context, for the controller advice
+     * @param routes     the explicit values of single routes
      * @return the permissions
      */
     @Bean
-    public HandlerPermissions authZenHandlerPermissions(AuthZenProperties properties, ApplicationContext context) {
+    public HandlerPermissions authZenHandlerPermissions(AuthZenProperties properties, ApplicationContext context,
+            ConfiguredRoutes routes) {
         return new HandlerPermissions(properties.getEnforcer().isEnforceAll(),
                 properties.getEnforcer().getExcludePaths(), properties.getEnforcer().getResource().getMaxIdLength(),
-                HandlerPermissions.controllerAdvice(context));
+                HandlerPermissions.controllerAdvice(context), routes);
     }
 
     /**
@@ -121,13 +127,19 @@ public class AuthZenWebFluxAutoConfiguration {
      * @param enforcer         the enforcer
      * @param permissions      how handlers are enforced
      * @param resourceInferrer the resource inferrer, if there is one, to tell collections apart
+     * @param overrides        the route overrides
+     * @param environment      the environment, which tells whether there is a separate management port
      * @return the check
+     * @throws IllegalStateException if an entry of {@code authzen.enforcer.routes} applies to no
+     *                               enforced route
      */
     @Bean
     public ProtectedRoutesCheck authZenProtectedRoutesCheck(ListableBeanFactory beans, Enforcer enforcer,
-            HandlerPermissions permissions, ObjectProvider<ResourceInferrer> resourceInferrer) {
+            HandlerPermissions permissions, ObjectProvider<ResourceInferrer> resourceInferrer,
+            ObjectProvider<RouteOverrides> overrides, Environment environment) {
         return new ProtectedRoutesCheck(() -> ReactiveRoutes.of(beans), enforcer, permissions,
-                resourceInferrer.getIfUnique());
+                resourceInferrer.getIfUnique(), overrides.getIfUnique(RouteOverrides::none),
+                ManagementRoutes.unchecked(environment));
     }
 
     /**

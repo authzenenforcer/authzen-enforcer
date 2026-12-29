@@ -41,6 +41,7 @@ authzen:
 | `authzen.pdp.client-registration-id` | – | Registration of Spring Security's OAuth 2.0 client that obtains the PEP's token; see [Credentials](#credentials). |
 | `authzen.enforcer.enforce-all` | `false` | Enforce every handler method, not only annotated ones. |
 | `authzen.enforcer.exclude-paths` | – | Route patterns that `enforce-all` leaves out, such as `/public/**`. |
+| `authzen.enforcer.routes` | – | Explicit values of single routes; see [Values of single routes](#values-of-single-routes). |
 | `authzen.enforcer.error-status` | `403` | Status of a request without a decision: `403` or `503`. |
 | `authzen.enforcer.fail-open` | `false` | Let requests through when the PDP is unavailable; see [Enforcement](enforcement.md). |
 | `authzen.enforcer.anonymous.enabled` | `false` | Ask the PDP about anonymous callers instead of answering `401`. |
@@ -59,8 +60,8 @@ authzen:
 
 A bean of the application replaces the default and the properties that configure it: an
 `AuthZenClient`, `Enforcer`, `RequestInferrer`, `ActionMapper`, `ResourceInferrer`,
-`SubjectResolver`, `RouteOverrides` or `EnforcementPolicy`. Overrides of single routes are
-given as a `RouteOverrides` bean.
+`SubjectResolver`, `RouteOverrides` or `EnforcementPolicy`. Explicit values of
+single routes are given in `authzen.enforcer.routes` or as a `RouteOverrides` bean, not both.
 
 Metrics, traces and a health indicator are configured when their libraries are present; see
 [Observability](#observability).
@@ -299,6 +300,63 @@ or an id that path variables would not be accepted with either: empty, longer th
 `authzen.enforcer.resource.max-id-length`, or with a control character. Invalid expressions,
 context entries and resource properties fail the startup.
 
+### Values of single routes
+
+`authzen.enforcer.routes` sets the values of a route without changing its handler, for example for
+handlers that `enforce-all` covers or that a library brings:
+
+```yaml
+authzen:
+  enforcer:
+    routes:
+      - pattern: /documents/{id}/cancel
+        methods: POST
+        action: cancel
+      - pattern: /{tenant}/reports/{id}
+        resource-type: report
+        resource-id: "{id}"
+        resource-properties:
+          tenant: "{tenant}"
+        context:
+          channel: web
+```
+
+- `pattern` is the route pattern exactly as the handler declares it, with the prefix of its class;
+  it has no wildcards and is not compared with the request path. `methods` limits the entry to
+  these methods; without it, the entry applies to every method. Values for a method win over those
+  for every method, and values for `GET` also apply to `HEAD` unless `HEAD` has its own.
+- `action`, `resource-type`, `resource-id`, `subject-type`, `resource-properties` and `context` are
+  optional, but an entry has at least one. Each replaces only its own part of what is inferred, and
+  loses to the same value of `@CheckPermission`; see
+  [Enforcement](enforcement.md#explicit-values-win).
+- `resource-id` and the values of `resource-properties` and `context` are literal, or exactly one
+  path variable of the pattern, such as `"{id}"`, which YAML needs in quotes. They are not SpEL
+  expressions. Context values and resource properties are strings, numbers or booleans. A name with a
+  dot is written in brackets: `"[cerbos.roles]"`.
+- On a route with an entry, a request is refused with `403` without asking the PDP if any of its
+  path variables is empty, longer than `authzen.enforcer.resource.max-id-length` or has a control
+  character.
+- An entry does not make a route enforced; see
+  [Which handlers are enforced](#which-handlers-are-enforced).
+
+So that no setting is lost unnoticed, the application does not start if an entry
+
+- applies to no enforced route, because no handler has the pattern or the method, or because its
+  handler is not enforced;
+- repeats another one for the same pattern and method, has no value, or has an invalid one, such as
+  an unknown path variable;
+- has a name that is not listed above. Spring Boot itself ignores unknown names;
+- is given together with a `RouteOverrides` bean of the application.
+
+Entries of a `RouteOverrides` bean that apply to no enforced route are only logged as warnings. So
+are entries under the base path of Spring Boot Actuator that match no route while the endpoints have
+a management port of their own, which the startup check does not see, and all entries in an
+application with neither Spring MVC nor Spring WebFlux.
+
+Spring Boot does not merge lists: `routes` in the configuration of a profile replaces the whole list
+of `application.yaml`, so repeat the entries that the profile needs. In environment variables, leave
+the dashes out: `AUTHZEN_ENFORCER_ROUTES_0_RESOURCEPROPERTIES_LEVEL`.
+
 ### Which handlers are enforced
 
 By default, only handler methods annotated with `@CheckPermission`, on the method or the class.
@@ -328,8 +386,8 @@ interface. With a separate management port (`management.server.port`), the Actua
 enforced like the others, but they are not part of the startup check.
 
 At startup, every enforced route is checked; routes whose requests would always be refused, such
-as `/{tenant}/documents`, are logged as warnings. Give their values explicitly, in the annotation
-or a `RouteOverrides` bean. Routes and methods that an `ActionMapper` bean exempts, whose requests
+as `/{tenant}/documents`, are logged as warnings. Give their values explicitly, in the annotation,
+in `authzen.enforcer.routes` or in a `RouteOverrides` bean. Routes and methods that an `ActionMapper` bean exempts, whose requests
 are let through without asking the PDP, are logged as warnings too, including `HEAD` on `GET`
 mappings, which Spring serves with them.
 

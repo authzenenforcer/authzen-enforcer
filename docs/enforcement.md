@@ -187,7 +187,9 @@ over values for every method. Values for `GET` also apply to `HEAD`, which frame
 
 An entry whose pattern matches no route has no effect, for example because of a typo. A framework
 integration can find such entries at startup: `overrides.getEntries()` lists them, and
-`entry.appliesTo(method, routePattern)` tells whether an entry is used for a route.
+`entry.appliesTo(method, routePattern)` tells whether an entry is used for a route. The Spring Boot
+starter reads such values from [configuration properties](spring-boot.md#values-of-single-routes)
+and checks them at startup.
 
 Each value replaces only its own part of what is inferred. An explicit resource type replaces the
 type and an explicit resource id the id, on collections as on single resources; whether the
