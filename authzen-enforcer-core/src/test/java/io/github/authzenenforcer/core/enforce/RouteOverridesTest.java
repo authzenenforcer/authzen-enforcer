@@ -1,11 +1,17 @@
 package io.github.authzenenforcer.core.enforce;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class RouteOverridesTest {
 
@@ -61,5 +67,84 @@ class RouteOverridesTest {
     void rejectsAnEmptyMethod() {
         assertThrows(IllegalArgumentException.class,
                 () -> RouteOverrides.builder().route("", "/documents", PermissionSpec.none()));
+    }
+
+    @Test
+    void listsTheEntriesInTheOrderTheRoutesWereAdded() {
+        PermissionSpec first = PermissionSpec.builder().action("first").build();
+        PermissionSpec last = PermissionSpec.builder().action("last").build();
+
+        List<RouteOverrides.Entry> entries = RouteOverrides.builder()
+                .route("get", "/reports/{id}", first)
+                .route("/documents", first)
+                .route("/reports/{id}", last)
+                .route("GET", "/reports/{id}", last)
+                .build().getEntries();
+
+        assertEquals(List.of("/reports/{id}", "/reports/{id}", "/documents"),
+                entries.stream().map(RouteOverrides.Entry::getRoutePattern).toList());
+        assertEquals(List.of(Optional.of("GET"), Optional.empty(), Optional.empty()),
+                entries.stream().map(RouteOverrides.Entry::getMethod).toList());
+        assertEquals(List.of(last, last, first), entries.stream().map(RouteOverrides.Entry::getSpec).toList());
+        assertThrows(UnsupportedOperationException.class, entries::clear);
+        assertEquals(List.of(), RouteOverrides.none().getEntries());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "get", "HEAD", "head", "POST", "PUT", "OPTIONS"})
+    void tellsAnEntryAppliesExactlyWhenItsValuesAreUsed(String method) {
+        for (String entryMethod : List.of("", "GET", "HEAD", "POST")) {
+            for (String pattern : List.of("/documents/{id}", "/documents/{docId}")) {
+                PermissionSpec spec = PermissionSpec.builder().action("view").build();
+                RouteOverrides.Builder builder = RouteOverrides.builder();
+                RouteOverrides single = (entryMethod.isEmpty() ? builder.route("/documents/{id}", spec)
+                        : builder.route(entryMethod, "/documents/{id}", spec)).build();
+
+                assertEquals(single.forRoute(method, pattern).equals(spec),
+                        single.getEntries().get(0).appliesTo(method, pattern),
+                        () -> "entry for '" + entryMethod + "', request " + method + " " + pattern);
+            }
+        }
+    }
+
+    @Test
+    void appliesAnEntryForGetToHeadButNotTheOtherWayRound() {
+        RouteOverrides.Entry get = entry("GET", "export");
+        RouteOverrides.Entry head = entry("HEAD", "probe");
+
+        assertTrue(get.appliesTo("HEAD", "/exports/{id}"));
+        assertFalse(head.appliesTo("GET", "/exports/{id}"));
+    }
+
+    @Test
+    void comparesEntriesByMethodRouteAndValues() {
+        RouteOverrides.Entry entry = entry("GET", "export");
+
+        assertEquals(entry, entry("get", "export"));
+        assertEquals(entry.hashCode(), entry("get", "export").hashCode());
+        assertNotEquals(entry, entry("HEAD", "export"));
+        assertNotEquals(entry, entry("GET", "probe"));
+        assertNotEquals(entry, RouteOverrides.builder().route("GET", "/reports/{id}", entry.getSpec()).build()
+                .getEntries().get(0));
+    }
+
+    @Test
+    void describesEntriesWithoutTheValuesOfContextAndProperties() {
+        String text = RouteOverrides.builder()
+                .route("GET", "/exports/{id}", PermissionSpec.builder().action("export")
+                        .context("channel", "s3cret-context").resourceProperty("owner", "s3cret-property").build())
+                .route("/documents", PermissionSpec.none())
+                .build().toString();
+
+        assertTrue(text.contains("GET /exports/{id}, PermissionSpec{action=export"), text);
+        assertTrue(text.contains("Entry{/documents, "), text);
+        assertTrue(text.contains("channel") && text.contains("owner"), text);
+        assertFalse(text.contains("s3cret"), text);
+    }
+
+    private static RouteOverrides.Entry entry(String method, String action) {
+        return RouteOverrides.builder()
+                .route(method, "/exports/{id}", PermissionSpec.builder().action(action).build())
+                .build().getEntries().get(0);
     }
 }
