@@ -148,6 +148,8 @@ another team or a vendor. The library has no notion of tenants; one client talks
   - I30 Every protected route and method that the action mapper exempts is reported at startup: `preview` gives
     `NOT_ENFORCED` for it, and the Spring Boot starter warns about each, including `HEAD` on a `GET` mapping, which
     Spring serves with it. Enforced: `enforce/RequestInferrer` `preview`, starter `internal/ProtectedRoutesCheck`.
+  - I31 The values that a route override sets for `GET` also apply to `HEAD`, which frameworks serve with the `GET`
+    handler; only values for `HEAD` win over them. Enforced: `enforce/RouteOverrides` `forRoute`.
   - I15 An unauthenticated caller is denied without asking the PDP unless an anonymous subject is configured.
     Enforced: `enforce/RequestInferrer` `infer`, `subject`.
   - I16 Fail-open applies only to `PdpCommunicationException`; a resource property loader failure denies.
