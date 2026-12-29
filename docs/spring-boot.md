@@ -644,6 +644,18 @@ enforcement already denies on its own. It does count towards the overall status 
 readiness, only if that is what you want. If the client's state cannot be read, the indicator is
 `DOWN` with the class of the exception as `error`.
 
+To see why a request got a `403`, log the enforcement at debug level:
+
+```yaml
+logging:
+  level:
+    io.github.authzenenforcer.core.enforce: debug
+```
+
+This logs what is inferred for each request and each decision of the PDP; see
+[Enforcement](enforcement.md#outcomes) for what the lines hold. Refusals of the starter itself, such
+as a failed expression, are logged under `io.github.authzenenforcer.spring`.
+
 The beans of the application win: a `MicrometerPepListener`, `AuthZenClientMetrics`,
 `EnforcerMetrics`, `PepTracer` or a bean named `authzenHealthIndicator` replaces the default. An
 `AuthZenClient` or `Enforcer` bean of the application gets neither the listener nor the tracer;
