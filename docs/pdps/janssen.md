@@ -5,11 +5,9 @@ Evaluation feature. Its decisions come from an Access Evaluation custom script: 
 the request to the script and returns what the script answers. The policy model is therefore
 whatever the script implements; Janssen ships a sample script, described below.
 
-This page describes the `ghcr.io/janssenproject/jans/all-in-one:0.0.0-nightly` image of
-2026-12-06, the version it was checked against by hand. The interop tests of this project do not
-run against Janssen. The 2.6.1 image could not be used: with Consul as its configuration store, it
-does not start ([JanssenProject/jans#15664](https://github.com/JanssenProject/jans/issues/15664),
-fixed after 2.6.1).
+This page describes Janssen 2.7.1, checked by hand with the
+`ghcr.io/janssenproject/jans/all-in-one:2.7.1-1` image. The interop tests of this project do not run
+against Janssen.
 
 ## Connecting
 
@@ -56,16 +54,16 @@ in the Janssen documentation.
 
 ## Behavior that differs from the specification
 
-- After a batch request stops early (`deny_on_first_deny` or `permit_on_first_permit`), later
-  responses can carry the same `context.reason`, for other subjects and resources too, until the
-  server restarts. This happens when the script returns a shared response, as the sample script
-  does for every deny. The decision itself is not affected
-  ([JanssenProject/jans#15975](https://github.com/JanssenProject/jans/issues/15975)). Janssen 2.6.1
-  and the nightly image this page was checked against behave this way. The fix
-  ([JanssenProject/jans#15976](https://github.com/JanssenProject/jans/pull/15976)) was merged into
-  Janssen's `main` on 2026-12-07, so the release after 2.6.1 is expected to include it.
+- A `400` or `401` from Janssen does not carry the `X-Request-ID` of the request, which the
+  specification requires; a response with a decision does. The exceptions of the client name the
+  identifier it sent, so they do not depend on it.
 - A `401` from Janssen carries no `WWW-Authenticate` header, which the specification recommends.
   The client does not rely on it.
+
+Before 2.7.1, a batch request that stopped early (`deny_on_first_deny` or `permit_on_first_permit`)
+could leave its `context.reason` in later responses, for other subjects and resources too. The
+decisions were not affected
+([JanssenProject/jans#15975](https://github.com/JanssenProject/jans/issues/15975)).
 
 ## Other behavior
 
