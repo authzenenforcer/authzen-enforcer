@@ -7,6 +7,8 @@ the API.
 
 ## [Unreleased]
 
+## [0.9.0] - 2027-01-01
+
 ### Added
 
 - `RouteOverrides.getEntries()` lists the entries, and `RouteOverrides.Entry.appliesTo(method,
@@ -475,7 +477,8 @@ First release.
   and propagates the W3C trace context to the PDP.
 - `authzen-enforcer-bom` for aligning the versions of the modules.
 
-[Unreleased]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/authzenenforcer/authzen-enforcer/compare/v0.6.3...v0.7.0
