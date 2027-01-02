@@ -42,7 +42,7 @@ services:
   opa:
     # The interop tests (OpaPdp) start this image too; Dependabot keeps it current. OPA itself has no
     # AuthZEN API: this is the community build that adds it
-    image: ghcr.io/dyokto/opa-authzen-plugin:0.14.0
+    image: ghcr.io/dyokto/opa-authzen-plugin:0.14.1
     # OPA listens on localhost only by default, which the published port does not reach
     command: ["run", "--server", "--addr", "0.0.0.0:8181", "--config-file", "/opa/config.yaml", "/opa/policy.rego"]
     ports:
